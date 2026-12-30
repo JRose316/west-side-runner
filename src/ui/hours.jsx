@@ -22,7 +22,7 @@ export function Hours({ hours, best, sun, unit }) {
   return (
     <section className="hours">
       <h2>The sky, hour by hour</h2>
-      <div className={"chart" + (hours.length > 14 ? " many" : "")} style={{ "--n":hours.length }}>
+      <div className={"chart" + (hours.length > 14 ? " many" : "") + (at >= 0 ? " spot" : "")} style={{ "--n":hours.length }}>
         {hours.map(h => {
           const [from, to] = skyAt(h.hr + 0.5, sun).lane, isOpen = open === h.hr;
           return (
@@ -34,7 +34,7 @@ export function Hours({ hours, best, sun, unit }) {
             </button>
           );
         })}
-        {at >= 0 && <div className="pair" style={{ "--at":at, "--peak":peak + "px", "--half":half + "px" }} aria-hidden="true"><i /><span>{times}</span></div>}
+        {at >= 0 && <div className="pair" style={{ "--at":at, "--peak":peak + "px", "--half":half + "px" }} aria-hidden="true"><span>{times}</span></div>}
       </div>
       <div className="parts" style={{ "--n":hours.length }}>{parts.map(([name, n]) => <span key={name} style={{ gridColumn:`span ${n}` }}>{n / hours.length > 0.17 && name}</span>)}</div>
       {picked && <Details h={picked} unit={unit} />}

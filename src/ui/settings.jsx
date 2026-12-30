@@ -8,7 +8,7 @@ export const TRACKS = { sunset:"Sunset", forest:"Green", ocean:"Blue", ember:"Re
 const range = (from, to, step = 1) => Array.from({ length:Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 const two = n => String(n).padStart(2, "0");
 const MILES = range(0, 26).map(n => [n, String(n)]);
-const PARTS = [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90].map(n => [n, "." + (n % 10 ? n : n / 10)]); // tenths for races like 3.1 and 13.1, plus the quarters
+const PARTS = [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90].map(n => [n, String(n % 10 ? n : n / 10)]); // tenths for races like 3.1 and 13.1, plus the quarters
 const MINUTES = range(5, 15).map(n => [n, String(n)]);
 const SECONDS = range(0, 55, 5).map(n => [n, two(n)]);
 const nearest = (options, n) => options.reduce((best, [v]) => Math.abs(v - n) < Math.abs(best - n) ? v : best, options[0][0]);
@@ -25,11 +25,13 @@ function Run({ distance, pace, set }) {
   return (
     <div className="run">
       <div><h3>Distance</h3><div className="wheels">
-        <Wheel label="Miles" options={MILES} value={miles} onChange={v => far({ miles:v })} onRest={rest} />
-        <Wheel label="Part of a mile" options={PARTS} value={part} onChange={v => far({ part:v })} onRest={rest} /><span>{distance === 1 ? "mile" : "miles"}</span></div></div>
-      <div><h3>Pace</h3><div className="wheels">
+        <Wheel label="Miles" options={MILES} value={miles} onChange={v => far({ miles:v })} onRest={rest} /><b>.</b>
+        <Wheel label="Decimal part of a mile" options={PARTS} value={part} onChange={v => far({ part:v })} onRest={rest} />
+        <span>Miles</span><i /><span>Decimal</span></div></div>
+      <div><h3>Pace per mile</h3><div className="wheels">
         <Wheel label="Minutes a mile" options={MINUTES} value={minute} onChange={v => fast({ minute:v })} /><b>:</b>
-        <Wheel label="Seconds" options={SECONDS} value={second} onChange={v => fast({ second:v })} /><span>a mile</span></div></div>
+        <Wheel label="Seconds" options={SECONDS} value={second} onChange={v => fast({ second:v })} />
+        <span>Minutes</span><i /><span>Seconds</span></div></div>
     </div>
   );
 }

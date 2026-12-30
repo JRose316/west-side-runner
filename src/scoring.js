@@ -163,3 +163,7 @@ export function pickWindow(hourList, { now = null, sunTimes = null, daylightOnly
   const top = windows.reduce((a, b) => !a || b.raw > a.raw + 1e-9 ? b : a, null);
   return { hours, windows, top, best: top && top.score >= MIN_WORTH_RUNNING ? top : null };
 }
+
+// The three best single hours, for the medals on the chart. A tie goes to the hour inside the best window, then the earlier one.
+export const inWindow = (h, best) => !!best && Math.min(h.hr + 1, best.end) - Math.max(h.hr, best.start) >= 0.5; // at least half the hour
+export const topHours = (hours, best) => best ? [...hours].sort((a, b) => b.score - a.score || inWindow(b, best) - inWindow(a, best) || a.hr - b.hr).slice(0, 3).map(h => h.hr) : [];

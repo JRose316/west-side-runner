@@ -10,7 +10,7 @@ import { Logo, Track } from "./ui/art.jsx";
 import { Bib, BigNumber, WindowNumber } from "./ui/bib.jsx";
 import { Clothes } from "./ui/kit.jsx";
 import { Hours } from "./ui/hours.jsx";
-import { Icon } from "./ui/icons.jsx";
+import { Icon, WindArrow } from "./ui/icons.jsx";
 import { Intro, wantsIntro } from "./ui/intro.jsx";
 import { Settings, TRACKS } from "./ui/settings.jsx";
 import { Welcome } from "./ui/welcome.jsx";
@@ -174,9 +174,6 @@ export default function App() {
     </>
   );
 }
-
-/* Points the way the air is moving. Forecasts give the direction the wind comes from, so it's turned around */
-const WindArrow = ({ from }) => <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 20.500 13H15v9.500H9V13H3.500Z" transform={`rotate(${from + 180} 12 12)`} /></svg>;
 
 // ─── One day: Today or Tomorrow ────────────────────────────────────────────────
 function Day({ view, weather, location, settings, onTomorrow }) {

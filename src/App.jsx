@@ -213,10 +213,9 @@ function Day({ view, weather, location, settings, onTomorrow }) {
       <svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="53" />{dir.calm ? <path d="M14 47h54a12 12 0 1 0-12-12M14 63h70a11 11 0 1 1-11 11" className="calm" /> : <path d="M55 18 27 52h17v38h22V52h17Z" transform={`rotate(${best.wd} 55 55)`} />}</svg>
       <div><h2>{dir.headline}</h2><p>{dir.detail}</p></div>
     </section>
-    <section className="card"><h2>What to wear</h2>
-      <p>Feels like {degrees(best.feels, unit)}. {outfit.feelPhrase.replace("&", "and")}.</p>
-      <div className="kit">{outfit.layers.map(l => <div key={l.slot}><Clothes layer={l} /><b>{l.item.replace(" + ", " and ")}</b><span>{l.note[0].toUpperCase() + l.note.slice(1).replace(" + ", " and ")}</span></div>)}</div>
-      <p className="tip">Dress for {unit === "C" ? "8 to 11°" : "15 to 20°"} warmer than it feels. Your body heat does the rest.</p>
+    <section className="card wear"><h2>What to wear</h2>
+      <ul className="kit">{outfit.layers.map(l => <li key={l.slot}><Clothes layer={l} /><p><b>{l.item.replace(" + ", " and ")}</b>{l.note[0].toUpperCase() + l.note.slice(1).replace(" + ", " and ")}</p></li>)}</ul>
+      <p className="tip">Feels like {degrees(best.feels, unit)}. {outfit.feelPhrase.replace("&", "and")}. Dress for {unit === "C" ? "8 to 11°" : "15 to 20°"} warmer, because you'll heat up.</p>
     </section>
     <Why best={best} unit={unit} />
     <Finish best={best} day={day} view={view} location={location} unit={unit} />

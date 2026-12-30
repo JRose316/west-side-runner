@@ -15,3 +15,6 @@ const PATHS = {
 };
 export const Icon = ({ n, s = 24, className = "" }) =>
   <svg className={"i " + className} width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html:PATHS[n] }} />;
+
+/* Points the way the air is moving. Forecasts give the direction the wind comes from, so it's turned around */
+export const WindArrow = ({ from }) => <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 20.500 13H15v9.500H9V13H3.500Z" transform={`rotate(${from + 180} 12 12)`} /></svg>;

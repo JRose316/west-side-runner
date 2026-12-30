@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { DEAL_BREAKERS } from "../scoring.js";
 import { skyAt } from "../sky.js";
-import { airWord, clockText, degrees, dewWord, scoreWord } from "../run.js";
-import { Icon } from "./icons.jsx";
+import { airWord, clockText, compassWord, degrees, dewWord, scoreWord } from "../run.js";
+import { Icon, WindArrow } from "./icons.jsx";
 
 const PARTS = [["Morning", 0, 12], ["Afternoon", 12, 17], ["Evening", 17, 24]];
 const tall = score => 14 + 138 * Math.pow(score / 100, 1.5); // the curve makes a good hour stand out from a fair one
@@ -31,22 +31,27 @@ export function Hours({ hours, best, sun, unit }) {
         })}
       </div>
       <div className="parts" style={{ "--n":hours.length }}>{parts.map(([name, n]) => <span key={name} style={{ gridColumn:`span ${n}` }}>{n / hours.length > 0.17 && name}</span>)}</div>
-      {picked && <Details h={picked} best={best} unit={unit} />}
+      {picked && <Details h={picked} unit={unit} />}
     </section>
   );
 }
 
-function Details({ h, best, unit }) {
+// How good a number is for running, from the same points the score is made of
+const rate = s => s == null ? null : s >= 80 ? ["Great", ""] : s >= 65 ? ["Good", ""] : s >= 45 ? ["Fair", "fair"] : ["Poor", "bad"];
+
+function Details({ h, unit }) {
   const mph = v => v == null ? "No data" : `${v} mph`;
-  const rows = x => [
-    ["Feels like", degrees(x.feels, unit)], [x.snow ? "Snow" : "Rain", `${x.p}%`], ["Wind", mph(x.w)],
-    ["Gusts", mph(x.gust)], ["Dew point", dewWord(x.dew)], ["Air", airWord(x.aqi)],
+  const blows = Number.isFinite(h.wd) && h.w > 0;
+  // The three that count most say how good they are. Gusts are part of the wind's points
+  const rows = [
+    ["Feels like", degrees(h.feels, unit), rate(h.bd.temperature)], [h.snow ? "Snow" : "Rain", `${h.p}%`, rate(h.bd.precipitation)], ["Wind", mph(h.w), rate(h.bd.wind)],
+    ["Gusts", mph(h.gust)], ["Dew point", dewWord(h.dew)], ["Air", airWord(h.aqi)],
   ];
-  const mine = rows(h), top = best && rows(best);
   return (
     <div className="details">
       <p><b>{clockText(h.hr)}</b>{scoreWord(h.score)}{h.dealBreakers.length > 0 && <span className="bad">{h.dealBreakers.map(d => DEAL_BREAKERS[d].label).join(", ")}</span>}</p>
-      <dl>{mine.map(([name, value], i) => <div key={i}><dt>{name}</dt><dd>{value}</dd>{top && <dd className="vs">Best: {top[i][1]}</dd>}</div>)}</dl>
+      <dl>{rows.map(([name, value, rating]) => <div key={name}><dt>{name}</dt><dd>{value}{name === "Wind" && blows && <WindArrow from={h.wd} />}</dd>{rating && <dd className={"rating " + rating[1]}>{rating[0]}</dd>}</div>)}</dl>
+      {blows && <div className="from">Wind from the {compassWord(h.wd)}</div>}
     </div>
   );
 }

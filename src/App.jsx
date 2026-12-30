@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useMemo, createContext, useContext } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from "react";
+import { pickWindow, DEAL_BREAKERS } from "./scoring.js";
+import { fetchLiveWeather, feelsLike } from "./forecast.js";
 
 // ─── Themes ────────────────────────────────────────────────────────────────────
 const DARK = {
@@ -32,25 +34,22 @@ const ThemeCtx = createContext(DARK);
 const useT = () => useContext(ThemeCtx);
 
 // ─── Config ────────────────────────────────────────────────────────────────────
-const W = { precipitation:0.28, wind:0.20, temperature:0.18, humidity:0.08, uv:0.06, aqi:0.15, pollen:0.05 };
 const DEFAULT_LOC = { lat:40.794, lon:-73.9916, name:"Upper West Side, NYC" };
 const DEFAULT_SETTINGS = { distance:5.0, pace:540, apiKey:"ENu4XXZ57XWQUSkwSQ1iYw7waGmDXhWV", daylightOnly:false, tempUnit:"F", theme:"auto", accentColor:"forest" };
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
-const sc  = (s,T) => s>=80?T.great:s>=65?T.good:s>=45?T.fair:T.skip;
+const sc  = (s,T) => s==null?T.muted:s>=80?T.great:s>=65?T.good:s>=45?T.fair:T.skip;
 const sl  = s => s>=80?"PERFECT":s>=65?"GOOD":s>=45?"FAIR":"SKIP IT";
 const mono  = { fontFamily:"'JetBrains Mono',monospace" };
 const serif  = { fontFamily:"'Cormorant Garamond',serif" };
 const cond  = { fontFamily:"'Barlow Condensed',sans-serif" };
-const aqiLabel = v => v<=50?{l:"Good",k:"great"}:v<=100?{l:"Moderate",k:"good"}:v<=150?{l:"Sensitive",k:"fair"}:{l:"Unhealthy",k:"skip"};
-const polLabel = v => v<=0?{l:"None",k:"great"}:v<=30?{l:"Low",k:"good"}:v<=100?{l:"Medium",k:"fair"}:{l:"High",k:"skip"};
+const aqiLabel = v => v==null?{l:"No data",k:"muted"}:v<=50?{l:"Good",k:"great"}:v<=100?{l:"Moderate",k:"good"}:v<=150?{l:"Sensitive",k:"fair"}:{l:"Unhealthy",k:"skip"};
 const aqC = (v,T) => T[aqiLabel(v).k];
-const polC = (v,T) => T[polLabel(v).k];
 const fmt12 = h => h===0||h===24?"12am":h<12?`${h}am`:h===12?"12pm":`${h-12}pm`;
 const compassLabel = d => ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(d/22.5)%16];
-const windChill = (t,w) => t>50||w<3?t:Math.round(35.74+0.6215*t-35.75*Math.pow(w,0.16)+0.4275*t*Math.pow(w,0.16));
 const toC = f => Math.round((f-32)*5/9);
 const displayTemp = (f,unit) => unit==="C"?`${toC(f)}°C`:`${f}°F`;
+const dewLabel = d => d==null?"No data":d<=55?"Dry":d<=60?"Mild":d<=65?"Humid":d<=70?"Muggy":"Very muggy";
 const dd = ms => ({ transitionDelay:`${ms}ms` });
 const paceToStr = secs => `${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")} /mi`;
 const paceFromStr = s => { const p=s.replace(" /mi","").split(":"); return parseInt(p[0])*60+parseInt(p[1]); };
@@ -61,18 +60,18 @@ const PACE_ITEMS = Array.from({length:61},(_,i) => { const s=300+i*10; return `$
 
 // ─── Seasonal fallback ─────────────────────────────────────────────────────────
 const SEA = {
-  0:{base:34,sw:6,rain:.35,wind:13,hum:62,uv:2,prev:315,aqi:35,pol:0},
-  1:{base:36,sw:7,rain:.32,wind:13,hum:60,uv:3,prev:300,aqi:35,pol:5},
-  2:{base:44,sw:8,rain:.38,wind:14,hum:58,uv:4,prev:270,aqi:40,pol:60},
-  3:{base:54,sw:9,rain:.38,wind:13,hum:55,uv:6,prev:250,aqi:45,pol:90},
-  4:{base:64,sw:9,rain:.35,wind:11,hum:57,uv:7,prev:230,aqi:50,pol:70},
-  5:{base:73,sw:8,rain:.30,wind:10,hum:60,uv:9,prev:225,aqi:60,pol:50},
-  6:{base:79,sw:7,rain:.35,wind:9,hum:63,uv:10,prev:220,aqi:65,pol:30},
-  7:{base:77,sw:7,rain:.35,wind:9,hum:64,uv:9,prev:225,aqi:60,pol:25},
-  8:{base:71,sw:8,rain:.30,wind:9,hum:63,uv:7,prev:240,aqi:45,pol:60},
-  9:{base:61,sw:9,rain:.32,wind:10,hum:61,uv:5,prev:270,aqi:40,pol:40},
-  10:{base:51,sw:8,rain:.35,wind:12,hum:62,uv:3,prev:295,aqi:38,pol:5},
-  11:{base:41,sw:7,rain:.35,wind:13,hum:63,uv:2,prev:315,aqi:35,pol:0},
+  0:{base:34,sw:6,rain:.35,wind:13,hum:62,uv:2,prev:315,aqi:35},
+  1:{base:36,sw:7,rain:.32,wind:13,hum:60,uv:3,prev:300,aqi:35},
+  2:{base:44,sw:8,rain:.38,wind:14,hum:58,uv:4,prev:270,aqi:40},
+  3:{base:54,sw:9,rain:.38,wind:13,hum:55,uv:6,prev:250,aqi:45},
+  4:{base:64,sw:9,rain:.35,wind:11,hum:57,uv:7,prev:230,aqi:50},
+  5:{base:73,sw:8,rain:.30,wind:10,hum:60,uv:9,prev:225,aqi:60},
+  6:{base:79,sw:7,rain:.35,wind:9,hum:63,uv:10,prev:220,aqi:65},
+  7:{base:77,sw:7,rain:.35,wind:9,hum:64,uv:9,prev:225,aqi:60},
+  8:{base:71,sw:8,rain:.30,wind:9,hum:63,uv:7,prev:240,aqi:45},
+  9:{base:61,sw:9,rain:.32,wind:10,hum:61,uv:5,prev:270,aqi:40},
+  10:{base:51,sw:8,rain:.35,wind:12,hum:62,uv:3,prev:295,aqi:38},
+  11:{base:41,sw:7,rain:.35,wind:13,hum:63,uv:2,prev:315,aqi:35},
 };
 function seededRand(seed){let s=seed;return()=>{s=(s*1664525+1013904223)&0xffffffff;return(s>>>0)/0xffffffff;};}
 function makeFallbackDay(date){
@@ -82,7 +81,7 @@ function makeFallbackDay(date){
   const mo=date.getMonth();
   const sunrises=[7.2,6.8,6.1,5.3,4.7,4.4,4.6,5.2,5.9,6.6,7.2,7.5];
   const sunsets=[16.7,17.3,18.0,18.7,19.4,19.9,19.8,19.2,18.3,17.4,16.7,16.4];
-  const hours=Array.from({length:17},(_,i)=>{
+  const hours=Array.from({length:19},(_,i)=>{
     const hr=i+5,tc=-Math.cos(((hr-6)/9)*Math.PI)*m.sw,temp=Math.round(m.base+to+tc);
     const rc=isR?30+ri*50*Math.sin(((hr-8)/13)*Math.PI):5+rand()*8;
     const wind=Math.round(Math.max(3,m.wind*wm*(0.7+0.3*Math.sin(((hr-8)/13)*Math.PI))));
@@ -90,48 +89,18 @@ function makeFallbackDay(date){
     const uc=hr>=7&&hr<=19?Math.sin(((hr-7)/12)*Math.PI):0;
     const uv=isR?0:parseFloat((m.uv*uc).toFixed(1));
     const aqi=Math.max(0,Math.round(m.aqi+aqO+(hr>=12&&hr<=17?10:0)));
-    const pc=hr>=8&&hr<=16?Math.sin(((hr-8)/8)*Math.PI):0;
-    return{hr,t:temp,p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,wd,h:hum,u:uv,aqi,pollen:Math.round(m.pol*pc)};
+    return{hr,t:temp,feels:Math.round(feelsLike(temp,wind)),dew:Math.round(temp-(100-hum)*0.36),p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,gust:Math.round(wind*1.5),wd,h:hum,u:uv,aqi};
   });
   const fmtL=d=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
-  return{label:fmtL(date),hours,windDeg:wd,sunTimes:{sunrise:sunrises[mo],sunset:sunsets[mo]}};
+  return{label:fmtL(date),hours,sunTimes:{sunrise:sunrises[mo],sunset:sunsets[mo]}};
 }
 
-// ─── Live weather ──────────────────────────────────────────────────────────────
-async function fetchLiveWeather(lat,lon,apiKey){
-  if(!apiKey)throw new Error("No API key");
-  const tz=Intl.DateTimeFormat().resolvedOptions().timeZone,tzEnc=encodeURIComponent(tz);
-  const tUrl=`https://api.tomorrow.io/v4/weather/forecast?location=${lat},${lon}&timesteps=1h&units=imperial&apikey=${apiKey}`;
-  const aUrl=`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=us_aqi,grass_pollen,birch_pollen,ragweed_pollen&timezone=${tzEnc}&forecast_days=2`;
-  const sUrl=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=sunrise,sunset&timezone=${tzEnc}&forecast_days=2`;
-  const [tRes,aRes,sRes]=await Promise.all([fetch(tUrl),fetch(aUrl).catch(()=>null),fetch(sUrl).catch(()=>null)]);
-  if(!tRes.ok){const err=await tRes.json().catch(()=>({}));throw new Error(err?.message||`Tomorrow.io ${tRes.status}`);}
-  const tData=await tRes.json(),aData=aRes?.ok?await aRes.json():null,sData=sRes?.ok?await sRes.json():null;
-  const hourlyArr=tData?.timelines?.hourly;
-  if(!Array.isArray(hourlyArr))throw new Error("Unexpected shape");
-  const aqMap={};
-  aData?.hourly?.time?.forEach((t,i)=>{const d=new Date(t);const key=d.toLocaleDateString("en-CA")+"T"+String(d.getHours()).padStart(2,"0");aqMap[key]={aqi:aData.hourly.us_aqi?.[i]??40,pollen:(aData.hourly.grass_pollen?.[i]??0)+(aData.hourly.birch_pollen?.[i]??0)+(aData.hourly.ragweed_pollen?.[i]??0)};});
-  const parseSun=str=>{if(!str)return null;const d=new Date(str);return d.getHours()+d.getMinutes()/60;};
-  const now=new Date(),tom=new Date(now);tom.setDate(now.getDate()+1);
-  const toDS=d=>d.toLocaleDateString("en-CA"),todayStr=toDS(now),tomStr=toDS(tom);
-  const getSun=ds=>{const i=sData?.daily?.time?.indexOf(ds)??-1;if(i<0)return{sunrise:6.5,sunset:19.5};return{sunrise:parseSun(sData.daily.sunrise[i])??6.5,sunset:parseSun(sData.daily.sunset[i])??19.5};};
-  const buildDay=ds=>{const hrs=[];for(const entry of hourlyArr){const t=entry.time;const localDate=new Date(t);const localDs=localDate.toLocaleDateString("en-CA");if(localDs!==ds)continue;const hr=localDate.getHours(),v=entry.values,localKey=localDs+"T"+String(hr).padStart(2,"0"),aq=aqMap[localKey]||{aqi:40,pollen:0};hrs.push({hr,t:Math.round(v.temperature??60),p:Math.round(v.precipitationProbability??10),w:Math.round(v.windSpeed??8),wd:Math.round(v.windDirection??270),h:Math.round(v.humidity??60),u:parseFloat((v.uvIndex??0).toFixed(1)),aqi:Math.round(aq.aqi),pollen:Math.round(aq.pollen)});}const mid=hrs.filter(h=>h.hr>=10&&h.hr<=14);return{hrs,windDeg:mid.length?Math.round(mid.reduce((s,h)=>s+h.wd,0)/mid.length):270};};
-  const fmtL=d=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
-  const td=buildDay(todayStr),tm=buildDay(tomStr);
-  return{isLive:true,fetchedAt:Date.now(),today:{label:fmtL(now),hours:td.hrs,windDeg:td.windDeg,sunTimes:getSun(todayStr)},tomorrow:{label:fmtL(tom),hours:tm.hrs,windDeg:tm.windDeg,sunTimes:getSun(tomStr)}};
-}
+// ─── Location name ─────────────────────────────────────────────────────────────
 async function getLocationName(lat,lon){
   try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=15`,{headers:{"Accept-Language":"en"}});const d=await r.json(),a=d.address;return a.neighbourhood||a.suburb||a.city_district||a.quarter||a.city||a.town||`${lat.toFixed(2)}°N`;}
   catch{return `${lat.toFixed(2)}°N`;}
 }
 
-// ─── Scoring ───────────────────────────────────────────────────────────────────
-const sAQI=v=>v<=50?100:v<=100?Math.round(100-(v-50)*0.5):v<=150?Math.round(75-(v-100)*0.7):v<=200?Math.round(40-(v-150)*0.6):0;
-const sPollen=v=>v<=0?100:v<=30?Math.round(100-v*0.5):v<=100?Math.round(85-(v-30)*0.35):v<=200?Math.round(60-(v-100)*0.3):Math.max(0,Math.round(30-(v-200)*0.15));
-function scoreHour(h){
-  const p=Math.max(0,100-(h.p??0)*0.8),ww=Math.max(0,100-(h.w??0)*4),t=Math.max(0,100-Math.abs((h.t??62)-62.5)*3.5),hm=Math.max(0,100-(h.h??0)*0.9),u=Math.max(0,100-(h.u??0)*9),aq=sAQI(h.aqi??40),po=sPollen(h.pollen??0);
-  return{total:Math.round(p*W.precipitation+ww*W.wind+t*W.temperature+hm*W.humidity+u*W.uv+aq*W.aqi+po*W.pollen),bd:{precipitation:Math.round(p),wind:Math.round(ww),temperature:Math.round(t),humidity:Math.round(hm),uv:Math.round(u),aqi:Math.round(aq),pollen:Math.round(po)}};
-}
 function fmt15(decHr){
   const h=Math.floor(decHr),m=Math.round((decHr-h)*60);
   if(m===0)return fmt12(h);
@@ -139,21 +108,10 @@ function fmt15(decHr){
   const suf=h<12||h===24?"am":"pm";
   return`${base}:${String(m).padStart(2,"0")}${suf}`;
 }
-function processHours(arr,sunTimes,daylightOnly,currentHour){
-  const hours=arr.map(h=>{const s=scoreHour(h);return{...h,score:s.total,bd:s.bd};});
-  let best=null;
-  for(let i=0;i<hours.length-1;i++){
-    const hr=hours[i].hr;
-    if(currentHour!=null&&hr<=currentHour)continue;
-    if(hr<5||hr+2>23)continue;
-    if(daylightOnly&&sunTimes){
-      if(hr<sunTimes.sunrise||hr+2>sunTimes.sunset)continue;
-    }
-    const avg=Math.round((hours[i].score+hours[i+1].score)/2);
-    if(!best||avg>best.avgScore)best={startIdx:i,avgScore:avg};
-  }
-  if(best&&best.avgScore<35)best=null;
-  return{hours,best};
+// "2:15 – 4:15pm", or "11am – 1pm" when it crosses noon
+function fmtRange(start,end){
+  const a=fmt15(start),b=fmt15(end);
+  return a.slice(-2)===b.slice(-2)?`${a.slice(0,-2)} – ${b}`:`${a} – ${b}`;
 }
 
 // ─── Direction ─────────────────────────────────────────────────────────────────
@@ -165,7 +123,7 @@ function getDirRec(wd,ws){
 
 // ─── Outfit ────────────────────────────────────────────────────────────────────
 function getOutfit(h){
-  const feel=windChill(h.t,h.w),rainy=h.p>40,misty=h.p>20&&h.p<=40,uvHigh=h.u>6,windy=h.w>15;
+  const feel=h.feels,rainy=h.p>40,misty=h.p>20&&h.p<=40,uvHigh=h.u>6,windy=h.w>15;
   const L=[];
   if(feel<=25)L.push({slot:"Top",icon:"🧥",item:"Heavy insulated jacket",note:"windproof shell essential"});
   else if(feel<=35)L.push({slot:"Top",icon:"🧥",item:"Thermal running jacket",note:"full zip, wind resistant"});
@@ -197,20 +155,24 @@ function getWhyExplainer(bh,best){
   const reasons=[];
   if(bh.p<=10)reasons.push("no precipitation in the forecast");
   else if(bh.p<=25)reasons.push(`only ${bh.p}% chance of rain`);
-  if(bh.w<=7)reasons.push("wind is barely noticeable");
-  else if(bh.w<=12)reasons.push(`light ${bh.w} mph breeze`);
-  const feel=bh.t>50||bh.w<3?bh.t:Math.round(35.74+0.6215*bh.t-35.75*Math.pow(bh.w,0.16)+0.4275*bh.t*Math.pow(bh.w,0.16));
-  if(feel>=55&&feel<=70)reasons.push(`${feel}°F feels perfect for running`);
-  else if(feel>=48&&feel<55)reasons.push(`crisp ${feel}°F — ideal race-day feel`);
+  if(bh.gust<=12)reasons.push("wind is barely noticeable");
+  else if(bh.w<=12&&bh.gust<=20)reasons.push(`light ${bh.w} mph wind`);
+  const feel=bh.feels;
+  if(feel>=55&&feel<=70)reasons.push(`it feels like ${feel}°F, perfect for running`);
+  else if(feel>=48&&feel<55)reasons.push(`a crisp ${feel}°F feel`);
   else if(feel>70&&feel<=78)reasons.push(`${feel}°F is warm but manageable`);
-  if((bh.aqi||40)<=50)reasons.push("air quality is excellent");
-  if((bh.pollen||0)<=20)reasons.push("pollen is low");
+  if(bh.aqi!=null&&bh.aqi<=50)reasons.push("air quality is excellent");
   if(bh.u<=3)reasons.push("UV is minimal");
-  if(reasons.length===0)reasons.push(best.avgScore>=65?"conditions are decent across the board":"this is the best window available today");
+  if(reasons.length===0)reasons.push(best.score>=65?"conditions are decent across the board":"this is the best window available today");
   const top=reasons.slice(0,3);
-  if(top.length===1)return`${top[0].charAt(0).toUpperCase()+top[0].slice(1)}.`;
-  if(top.length===2)return`${top[0].charAt(0).toUpperCase()+top[0].slice(1)} and ${top[1]}.`;
-  return`${top[0].charAt(0).toUpperCase()+top[0].slice(1)}, ${top[1]}, and ${top[2]}.`;
+  const cap=str=>str.charAt(0).toUpperCase()+str.slice(1);
+  const good=top.length===1?`${cap(top[0])}.`:top.length===2?`${cap(top[0])} and ${top[1]}.`:`${cap(top[0])}, ${top[1]}, and ${top[2]}.`;
+  // Say what's not great about it too
+  const watch=[];
+  if(bh.p>25)watch.push(`the chance of ${bh.snow?"snow":"rain"} reaches ${bh.p}%`);
+  if(bh.gust>=25)watch.push(`gusts reach ${bh.gust} mph`);
+  if(bh.feels<=40||bh.feels>=80)watch.push(`it feels like ${bh.feels}°F`);
+  return watch.length?`${good} Watch out: ${watch.join(" and ")}.`:good;
 }
 
 const BAD_DAY_MSGS=[
@@ -239,25 +201,26 @@ async function submitFeedback(vote, bh, best, location, view) {
         Time: now.toTimeString().slice(0,5),
         Day: view,
         Location: location || "Unknown",
-        Score: best?.avgScore || 0,
+        Score: best?.score || 0,
         Temp_F: bh?.t || 0,
         Precip_Pct: bh?.p || 0,
         Wind_MPH: bh?.w || 0,
         AQI: bh?.aqi || 0,
-        Pollen: bh?.pollen || 0,
-        Humidity_Pct: bh?.h || 0,
+        Feels_Like_F: bh?.feels ?? 0,
+        Gust_MPH: bh?.gust ?? 0,
+        Dew_Point_F: bh?.dew ?? 0,
         UV: bh?.u || 0,
-        Window_Start: best?.decHr ? `${Math.floor(best.decHr)}:${String(Math.round((best.decHr%1)*60)).padStart(2,"0")}` : "",
+        Window_Start: best ? `${Math.floor(best.start)}:${String((best.start%1)*60).padStart(2,"0")}` : "",
       }})
     });
   } catch(e) { /* silent fail — feedback tracking is non-critical */ }
 }
 
-async function doShare(bh,best,winStart,dateLabel,locationName,tempUnit){
-  const win=`${fmt12(winStart)} – ${fmt12(winStart+2)}`;
-  const tempStr=tempUnit==="C"?`${toC(bh.t)}°C`:`${bh.t}°F`;
+async function doShare(bh,best,dateLabel,locationName,tempUnit){
+  const win=fmtRange(best.start,best.end);
+  const tempStr=`Feels like ${displayTemp(bh.feels,tempUnit)}`;
   const dow=dateLabel.split(",")[0];
-  const text=`🏃 ${locationName} · ${dow}\n⏰ ${win} · ${best.avgScore}/100 ${sl(best.avgScore)}\n${tempStr} · ${bh.p}% precip · ${bh.w}mph wind`;
+  const text=`🏃 ${locationName} · ${dow}\n⏰ ${win} · ${best.score}/100 ${sl(best.score)}\n${tempStr} · ${bh.p}% chance of rain · ${bh.w}mph wind`;
   try{if(navigator.share){await navigator.share({title:"My Run Forecast",text,url:"https://temprunture.com"});return"shared";}await navigator.clipboard.writeText(text);return"copied";}
   catch(e){if(e.name!=="AbortError"){try{await navigator.clipboard.writeText(text);return"copied";}catch{}}return null;}
 }
@@ -357,11 +320,11 @@ function LocationScreen({onGrant,onSkip}){
     );
   };
   const features=[
-    {icon:"⏰",label:"Best window",desc:"Scores every hour 5am–9pm so you know exactly when to lace up"},
-    {icon:"🌡",label:"7-factor scoring",desc:"Rain, wind, temp, AQI, pollen, humidity & UV — weighted by impact"},
+    {icon:"⏰",label:"Best window",desc:"Checks every start time from 5am to 9pm so you know exactly when to lace up"},
+    {icon:"🌡",label:"6-factor scoring",desc:"Rain, wind, feels-like temperature, dew point, air quality and UV, weighted by impact"},
     {icon:"👕",label:"Outfit picker",desc:"Tells you exactly what to wear based on feels-like temperature"},
     {icon:"🧭",label:"Start direction",desc:"Which way to run first based on wind so you earn the tailwind home"},
-    {icon:"💚",label:"Air quality",desc:"AQI & pollen counts factored into your score — big for allergy season"},
+    {icon:"💚",label:"Air quality",desc:"Air quality is part of your score, and unhealthy air is a deal-breaker"},
   ];
   return(
     <div style={{background:T.bg,fontFamily:"'DM Sans',sans-serif",color:T.text,minHeight:"100vh",overflowY:"auto"}}>
@@ -374,7 +337,7 @@ function LocationScreen({onGrant,onSkip}){
         </div>
         <div style={{...cond,fontSize:22,fontWeight:600,color:T.text,letterSpacing:1,marginBottom:12,lineHeight:1.3}}>Know exactly when to run.<br/>Before you even check the weather.</div>
         <div style={{...mono,fontSize:10,color:T.muted,lineHeight:1.9,maxWidth:320,marginBottom:36}}>
-          tempRUNture scores every hour of the day based on 7 live weather factors and tells you your perfect run window — with what to wear, which direction to start, and why.
+          tempRUNture scores every hour of the day based on 6 live weather factors and tells you your perfect run window — with what to wear, which direction to start, and why.
         </div>
         {denied&&(
           <div style={{background:`${T.skip}15`,border:`1px solid ${T.skip}40`,borderRadius:10,padding:"12px 16px",marginBottom:16,maxWidth:320,width:"100%"}}>
@@ -612,6 +575,7 @@ export default function App(){
   const [touchStartY,setTouchStartY]=useState(null);
   const [pullDist,setPullDist]=useState(0);
   const [feedback,setFeedback]=useState(null); // 'up' | 'down' | null
+  const lastTry=useRef(0); // when we last tried a background refresh
   const [expandedHour,setExpandedHour]=useState(null); // hr number of expanded card
 
   // Theme
@@ -633,14 +597,31 @@ export default function App(){
       const data=await fetchLiveWeather(loc.lat,loc.lon,apiKey);
       setWeather(data);setPhase("ready");setTimeout(()=>setVisible(true),60);
     }catch(err){
-      const msg=err.message||"";
-      if(msg.includes("401")||msg.includes("403")||msg.includes("Invalid")||msg.includes("invalid")){setLoadError("Invalid API key.");setPhase("error");return;}
-      if(msg.includes("429")){setLoadError("Rate limit hit — try again in a minute.");setPhase("error");return;}
+      if(err.status===401||err.status===403){setLoadError("Invalid API key.");setPhase("error");return;}
+      if(err.status===429){setLoadError("Rate limit hit — try again in a minute.");setPhase("error");return;}
       const now=new Date(),tom=new Date(now);tom.setDate(now.getDate()+1);
       setWeather({isLive:false,today:makeFallbackDay(now),tomorrow:makeFallbackDay(tom)});
       setPhase("ready");setTimeout(()=>setVisible(true),60);
     }
   },[]);
+
+  // Coming back to the app: move the clock on, and get a new forecast if this one is over 30 minutes old
+  const [,setClock]=useState(0);
+  useEffect(()=>{
+    if(phase!=="ready"||!weather||!location)return;
+    const check=()=>{
+      if(document.visibilityState!=="visible")return;
+      setClock(c=>c+1);
+      const key=settings.apiKey||DEFAULT_SETTINGS.apiKey;
+      if(weather.today.label!==new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})){loadWeather(location,key);return;}
+      if(Date.now()-(weather.fetchedAt||0)<30*60000||Date.now()-lastTry.current<5*60000)return;
+      lastTry.current=Date.now();
+      fetchLiveWeather(location.lat,location.lon,key).then(setWeather).catch(()=>{});
+    };
+    const timer=setInterval(check,60000);
+    document.addEventListener("visibilitychange",check);
+    return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",check);};
+  },[phase,weather,location,settings.apiKey,loadWeather]);
 
   useEffect(()=>{
     const style=document.createElement("style");
@@ -749,18 +730,17 @@ export default function App(){
 
   const dayData=view==="today"?weather.today:weather.tomorrow;
   const sun=dayData.sunTimes||{sunrise:6.5,sunset:19.5};
-  // For today: only score windows starting from the current hour onward
-  const nowHour=view==="today"?new Date().getHours():null;
-  const {hours,best}=processHours(dayData.hours||[],sun,settings.daylightOnly,nowHour);
-  const bh=best?hours[best.startIdx]:null;
-  const col=bh?sc(best.avgScore,T):T.green;
+  // For today: only windows that start from now on
+  const clock=new Date();
+  const now=view==="today"?clock.getHours()+clock.getMinutes()/60:null;
+  const {hours,windows,top,best}=pickWindow(dayData.hours||[],{now,sunTimes:sun,daylightOnly:settings.daylightOnly});
+  const bh=best; // the best window's own conditions, averaged over its 2 hours
+  const col=bh?sc(best.score,T):T.green;
   const runMins=Math.round(settings.distance*settings.pace/60);
-  const winStart=bh?.hr||0;
-  const winEnd=winStart+2;
-  const retTotal=bh?winStart*60+runMins:0;
+  const retTotal=bh?best.start*60+runMins:0;
   const retH=Math.floor(retTotal/60),retM=retTotal%60;
   const retStr=retM>0?`${retH%12||12}:${String(retM).padStart(2,"0")}${retH>=12?"pm":"am"}`:fmt12(retH);
-  const dirRec=bh?getDirRec(dayData.windDeg,bh.w):{headline:"",detail:""};
+  const dirRec=bh?getDirRec(bh.wd,bh.w):{headline:"",detail:""};
   const outfit=bh?getOutfit(bh):null;
   const tu=settings.tempUnit||"F";
 
@@ -794,12 +774,13 @@ export default function App(){
                 </div>
                 <div style={{...mono,fontSize:10,color:T.muted,letterSpacing:2,marginTop:6}}>{location?.name||"Upper West Side, NYC"}</div>
                 <div style={{...mono,fontSize:9,marginTop:4,letterSpacing:1,display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{color:weather.isLive?T.green:T.dim}}>{weather.isLive?"● Live":"◌ Estimate"}</span>
+                  <span style={{color:weather.isLive?T.green:T.dim}}>{weather.isLive?"● Live":"◌ Estimate, not live"}</span>
                   {weather.fetchedAt&&<span style={{color:T.muted}}>· Updated {Math.round((Date.now()-weather.fetchedAt)/60000)||"<1"} min ago</span>}
                 </div>
               </div>
               <button onClick={()=>setShowSettings(true)} style={{width:40,height:40,display:"flex",alignItems:"center",justifyContent:"center",background:"none",border:`1px solid ${T.border2}`,borderRadius:10,cursor:"pointer",fontSize:22,color:T.muted,marginTop:4,flexShrink:0}}>⚙️</button>
             </div>
+            {!weather.isLive&&<div style={{...mono,fontSize:10,color:T.fair,lineHeight:1.7,marginTop:10,padding:"10px 12px",border:`1px solid ${T.fair}60`,borderRadius:8,background:`${T.fair}12`}}>The live forecast isn't loading. These are typical numbers for this time of year, not today's weather. Pull down to try again.</div>}
             <div style={{...mono,fontSize:10,color:T.muted,marginTop:10}}>{dayData.label.toUpperCase()}</div>
             <div style={{display:"inline-flex",gap:2,marginTop:14,background:T.surface,borderRadius:8,padding:3,border:`1px solid ${T.border2}`}}>
               {[{id:"today",label:"Today"},{id:"tomorrow",label:"Tomorrow"}].map(({id,label})=>(
@@ -818,16 +799,16 @@ export default function App(){
                 <div style={{position:"absolute",top:0,right:0,width:120,height:120,background:`radial-gradient(circle at top right,${col}12,transparent 70%)`,pointerEvents:"none"}}/>
                 <div style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
                   <div style={{position:"relative",width:200,height:200,flexShrink:0,margin:"-20px -16px -20px -16px"}}>
-                    <ScoreArc score={best.avgScore} color={col} animate={visible}/>
+                    <ScoreArc score={best.score} color={col} animate={visible}/>
                     <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-48%)",textAlign:"center"}}>
-                      <div style={{...cond,fontSize:46,fontWeight:700,color:col,lineHeight:1,letterSpacing:1}}><AnimNum value={best.avgScore}/></div>
+                      <div style={{...cond,fontSize:46,fontWeight:700,color:col,lineHeight:1,letterSpacing:1}}><AnimNum value={best.score}/></div>
                       <div style={{...mono,fontSize:9,color:T.muted,letterSpacing:2,marginTop:1}}>/100</div>
-                      <div style={{...mono,fontSize:10,color:col,letterSpacing:2,marginTop:7,fontWeight:500}}>{sl(best.avgScore)}</div>
+                      <div style={{...mono,fontSize:10,color:col,letterSpacing:2,marginTop:7,fontWeight:500}}>{sl(best.score)}</div>
                     </div>
                   </div>
                   <div style={{flex:1,minWidth:130}}>
                     <div style={{...mono,fontSize:9,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:8,marginLeft:12}}>Best Window</div>
-                    <div style={{...serif,fontSize:44,fontWeight:300,color:T.text,lineHeight:0.95,letterSpacing:-1,marginLeft:12}}>{fmt12(winStart)} – {fmt12(winEnd)}</div>
+                    <div style={{...serif,fontSize:44,fontWeight:300,color:T.text,lineHeight:0.95,letterSpacing:-1,marginLeft:12}}>{fmtRange(best.start,best.end)}</div>
                     <div style={{...mono,fontSize:10,color:T.muted,marginTop:10,marginLeft:12}}>Back by ~{retStr}</div>
                     <div style={{...mono,fontSize:9,color:T.dim,marginTop:3,marginLeft:12}}>{settings.distance} mi · {paceToStr(settings.pace)}</div>
                   </div>
@@ -836,16 +817,16 @@ export default function App(){
                 {/* 5 metric tiles — equal size, equidistant */}
                 <div style={{display:"flex",gap:8,marginTop:22}}>
                   {[
-                    {icon:"🌡",label:"Temp",   value:displayTemp(bh.t,tu),       color:sc(bh.bd.temperature,T)},
-                    {icon:"🌧",label:"Precip",   value:`${bh.p}%`,                 color:sc(bh.bd.precipitation,T)},
+                    {icon:"🌧",label:bh.snow?"Snow":"Rain",value:`${bh.p}%`,    color:sc(bh.bd.precipitation,T)},
                     {icon:"💨",label:"Wind",   value:`${bh.w}mph`,               color:sc(bh.bd.wind,T)},
-                    {icon:"💚",label:"AQI",    value:aqiLabel(bh.aqi||40).l,     color:aqC(bh.aqi||40,T)},
-                    {icon:"🌿",label:"Pollen", value:polLabel(bh.pollen||0).l,   color:polC(bh.pollen||0,T)},
+                    {icon:"🌬",label:"Gusts",  value:bh.gust==null?"No data":`${bh.gust}mph`,color:sc(bh.bd.wind,T)},
+                    {icon:"🌡",label:"Feels",  value:displayTemp(bh.feels,tu),   color:sc(bh.bd.temperature,T)},
+                    {icon:"💚",label:"Air",    value:aqiLabel(bh.aqi).l,         color:aqC(bh.aqi,T)},
                   ].map(({icon,label,value,color})=>(
                     <div key={label} style={{flex:1,background:T.surface2,borderRadius:10,border:`1px solid ${T.border2}`,padding:"10px 4px",textAlign:"center",display:"flex",flexDirection:"column",gap:4,minWidth:0}}>
                       <div style={{fontSize:15}}>{icon}</div>
                       <div style={{...mono,fontSize:8,color:T.muted,letterSpacing:1,textTransform:"uppercase"}}>{label}</div>
-                      <div style={{...mono,fontSize:11,color,fontWeight:500,letterSpacing:0.5,lineHeight:1.1}}>{value}</div>
+                      <div style={{...mono,fontSize:value.length>7?10:11,color,fontWeight:500,letterSpacing:value.length>7?-0.3:0.5,lineHeight:1.1}}>{value}</div>
                     </div>
                   ))}
                 </div>
@@ -864,23 +845,22 @@ export default function App(){
                 {/* Factor bars */}
                 <div style={{marginTop:22,paddingTop:18,borderTop:`1px solid ${T.border}`}}>
                   {[
-                    {key:"temperature",  label:"Temp",    icon:"🌡",actual:displayTemp(bh.t,tu)},
-                    {key:"precipitation",label:"Precip",  icon:"🌧",actual:`${bh.p}%`},
+                    {key:"precipitation",label:bh.snow?"Snow":"Rain",icon:"🌧",actual:`${bh.p}%`},
                     {key:"wind",         label:"Wind",    icon:"💨",actual:`${bh.w} mph`},
-                    {key:"aqi",          label:"AQI",     icon:"💚",actual:aqiLabel(bh.aqi||40).l},
-                    {key:"pollen",       label:"Pollen",  icon:"🌿",actual:polLabel(bh.pollen||0).l},
+                    {key:"temperature",  label:"Feels",   icon:"🌡",actual:displayTemp(bh.feels,tu)},
+                    {key:"dewPoint",     label:"Dew point",icon:"💧",actual:dewLabel(bh.dew)},
+                    {key:"aqi",          label:"Air",     icon:"💚",actual:aqiLabel(bh.aqi).l},
                     {key:"uv",           label:"UV",      icon:"☀️",actual:`${bh.u}`},
-                    {key:"humidity",     label:"Humidity",icon:"💧",actual:`${bh.h}%`},
                   ].map(({key,label,icon,actual},fi)=>{
                     const sv=bh.bd[key],fc=sc(sv,T);
                     return(
                       <div key={key} style={{display:"flex",alignItems:"center",gap:10,marginBottom:9}}>
                         <div style={{fontSize:12,width:18,flexShrink:0}}>{icon}</div>
-                        <div style={{...mono,fontSize:10,color:T.muted,width:62,letterSpacing:1,flexShrink:0}}>{label}</div>
+                        <div style={{...mono,fontSize:10,color:T.muted,width:70,letterSpacing:1,flexShrink:0}}>{label}</div>
                         <div style={{flex:1,background:T.surface2,borderRadius:2,height:3,overflow:"hidden"}}>
-                          <div style={{width:visible?`${sv}%`:"0%",height:"100%",background:`linear-gradient(90deg,${T.greenDeep},${fc})`,borderRadius:2,boxShadow:`0 0 8px ${fc}50`,transition:"width 1.1s cubic-bezier(0.4,0,0.2,1)",transitionDelay:`${300+fi*70}ms`}}/>
+                          <div style={{width:visible?`${sv??0}%`:"0%",height:"100%",background:`linear-gradient(90deg,${T.greenDeep},${fc})`,borderRadius:2,boxShadow:`0 0 8px ${fc}50`,transition:"width 1.1s cubic-bezier(0.4,0,0.2,1)",transitionDelay:`${300+fi*70}ms`}}/>
                         </div>
-                        <div style={{...mono,fontSize:10,color:fc,width:20,textAlign:"right",fontWeight:500}}>{sv}</div>
+                        <div style={{...mono,fontSize:10,color:fc,width:20,textAlign:"right",fontWeight:500}}>{sv??"–"}</div>
                         <div style={{...mono,fontSize:10,color:T.muted,width:54,textAlign:"right"}}>{actual}</div>
                       </div>
                     );
@@ -889,7 +869,7 @@ export default function App(){
 
                 {/* Share */}
                 <div style={{marginTop:16,paddingTop:14,borderTop:`1px solid ${T.border}`,display:"flex",gap:10,alignItems:"center"}}>
-                  <button onClick={async()=>{const r=await doShare(bh,best,winStart,dayData.label,location?.name||"NYC",tu);if(r){setShareMsg(r==="copied"?"Copied!":"Shared! 🎉");setTimeout(()=>setShareMsg(null),2500);}}} style={{...mono,fontSize:11,color:T.green,background:`${T.green}15`,border:`1px solid ${T.green}40`,borderRadius:8,padding:"10px 18px",cursor:"pointer",letterSpacing:1,flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>📤 Share this forecast</button>
+                  <button onClick={async()=>{const r=await doShare(bh,best,dayData.label,location?.name||"NYC",tu);if(r){setShareMsg(r==="copied"?"Copied!":"Shared! 🎉");setTimeout(()=>setShareMsg(null),2500);}}} style={{...mono,fontSize:11,color:T.green,background:`${T.green}15`,border:`1px solid ${T.green}40`,borderRadius:8,padding:"10px 18px",cursor:"pointer",letterSpacing:1,flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>📤 Share this forecast</button>
                   {shareMsg&&<div style={{...mono,fontSize:10,color:T.green,letterSpacing:1,flexShrink:0}}>{shareMsg}</div>}
                 </div>
               </div>
@@ -915,9 +895,10 @@ export default function App(){
           )}
 
           {/* Bad day */}
-          {!bh&&hours.length>0&&(()=>{
-            const msg=BAD_DAY_MSGS[new Date().getDate()%BAD_DAY_MSGS.length];
-            const worstScore=Math.max(...hours.map(h=>h.score));
+          {!bh&&(()=>{
+            const msg=windows.length?BAD_DAY_MSGS[new Date().getDate()%BAD_DAY_MSGS.length]
+              :view==="today"&&!settings.daylightOnly?{emoji:"🌙",title:"That's it for today.",sub:"No 2-hour window left before 11pm. Check Tomorrow."}
+              :{emoji:"🌙",title:"No window left.",sub:settings.daylightOnly?"No 2-hour window in daylight. You can turn off daylight only in Settings.":"There isn't enough forecast for this day yet."};
             return(
               <div className={`fade ${visible?"in":""}`} style={{...dd(120),marginBottom:16}}>
                 <div style={{background:T.surface,borderRadius:20,border:`1px solid ${T.border2}`,padding:"40px 28px",textAlign:"center",position:"relative",overflow:"hidden"}}>
@@ -925,7 +906,7 @@ export default function App(){
                   <div style={{fontSize:56,marginBottom:16}}>{msg.emoji}</div>
                   <div style={{...cond,fontSize:34,fontWeight:700,color:T.text,letterSpacing:3,textTransform:"uppercase",lineHeight:1,marginBottom:8}}>{msg.title}</div>
                   <div style={{...mono,fontSize:12,color:T.muted,lineHeight:1.8,marginBottom:20}}>{msg.sub}</div>
-                  <div style={{...mono,fontSize:10,color:T.dim}}>Best score today: <span style={{color:T.skip}}>{worstScore}/100</span></div>
+                  {top&&<div style={{...mono,fontSize:10,color:T.muted,lineHeight:1.8}}>Best window: {fmtRange(top.start,top.end)} · <span style={{color:T.skip}}>{top.score}/100</span>{top.dealBreakers.length>0&&<><br/>{top.dealBreakers.map(d=>DEAL_BREAKERS[d].label).join(" · ")}</>}</div>}
                 </div>
               </div>
             );
@@ -938,10 +919,10 @@ export default function App(){
                 <div style={{position:"absolute",top:0,left:0,right:0,height:1,background:`linear-gradient(90deg,transparent,${col}40,transparent)`}}/>
                 <div style={{...mono,fontSize:9,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:14}}>Start Direction</div>
                 <div style={{display:"flex",gap:16,alignItems:"center"}}>
-                  <WindRose windDeg={dayData.windDeg} color={col}/>
+                  <WindRose windDeg={bh.wd} color={col}/>
                   <div style={{flex:1}}>
                     <div style={{...cond,fontSize:24,fontWeight:700,color:T.text,letterSpacing:2,lineHeight:1,textTransform:"uppercase"}}>{dirRec.headline}</div>
-                    <div style={{...mono,fontSize:10,color:col,marginTop:6}}>{compassLabel(dayData.windDeg)} wind · {bh.w} mph</div>
+                    <div style={{...mono,fontSize:10,color:col,marginTop:6}}>{compassLabel(bh.wd)} wind · {bh.w} mph</div>
                     <div style={{...mono,fontSize:10,color:T.muted,marginTop:8,lineHeight:1.7}}>{dirRec.detail}</div>
                   </div>
                 </div>
@@ -993,14 +974,14 @@ export default function App(){
                 {label:"Early Morning",icon:"🌅",range:[5,8]},
                 {label:"Morning",      icon:"☀️",range:[9,12]},
                 {label:"Afternoon",    icon:"🌤",range:[13,17]},
-                {label:"Evening",      icon:"🌆",range:[18,21]},
+                {label:"Evening",      icon:"🌆",range:[18,22]},
               ].map(({label,icon,range})=>{
-                const group=hours.filter(h=>h.hr>=range[0]&&h.hr<=range[1]&&(view!=="today"||h.hr>nowHour));
+                const group=hours.filter(h=>h.hr>=range[0]&&h.hr<=range[1]&&(now===null||h.hr+1>Math.ceil(now*4)/4));
                 if(group.length===0)return null;
                 const bestH=group.reduce((a,b)=>a.score>b.score?a:b);
                 const avgScore=Math.round(group.reduce((s,h)=>s+h.score,0)/group.length);
                 const fc=sc(bestH.score,T);
-                const isBestWindow=best&&hours[best.startIdx]?.hr>=range[0]&&hours[best.startIdx]?.hr<=range[1];
+                const isBestWindow=best&&Math.floor(best.start)>=range[0]&&Math.floor(best.start)<=range[1];
                 return(
                   <div key={label} style={{marginBottom:12,background:isBestWindow?`${fc}10`:T.surface2,borderRadius:10,border:`1px solid ${isBestWindow?fc+"40":T.border}`,padding:"12px 14px"}}>
                     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
@@ -1019,7 +1000,7 @@ export default function App(){
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {group.map(h=>{
                         const hfc=sc(h.score,T);
-                        const isThisBest=best&&h.hr===hours[best.startIdx]?.hr;
+                        const isThisBest=best&&Math.min(h.hr+1,best.end)-Math.max(h.hr,best.start)>=0.5; // at least half of this hour is in the best window
                         const isExpanded=expandedHour===h.hr;
                         return(
                           <div key={h.hr} style={{width:"100%"}}>
@@ -1031,42 +1012,44 @@ export default function App(){
                                 <div>
                                   <div style={{...mono,fontSize:9,color:isThisBest||isExpanded?hfc:T.muted}}>{fmt12(h.hr)}</div>
                                   <div style={{...mono,fontSize:11,color:hfc,fontWeight:500,marginTop:1}}>{h.score}</div>
-                                  <div style={{...mono,fontSize:8,color:T.dim,marginTop:1}}>{displayTemp(h.t,tu)}</div>
+                                  <div style={{...mono,fontSize:8,color:T.dim,marginTop:1}}>{displayTemp(h.feels,tu)}</div>
                                 </div>
                                 {isThisBest&&<div style={{...mono,fontSize:8,color:hfc,letterSpacing:1}}>★ BEST</div>}
+                                {h.dealBreakers.length>0&&<div style={{...mono,fontSize:9,color:T.skip}}>{h.dealBreakers.map(d=>DEAL_BREAKERS[d].label).join(" · ")}</div>}
                               </div>
                               <div style={{...mono,fontSize:10,color:T.dim}}>{isExpanded?"▲":"▼"}</div>
                             </div>
                             {/* Expanded comparison panel */}
                             {isExpanded&&(()=>{
                               const metrics=[
-                                {label:"Temp",    val:displayTemp(h.t,tu),    bestVal:bh?displayTemp(bh.t,tu):"-",    score:h.bd.temperature,   bestScore:bh?.bd.temperature},
-                                {label:"Precip",  val:`${h.p}%`,              bestVal:bh?`${bh.p}%`:"-",              score:h.bd.precipitation, bestScore:bh?.bd.precipitation},
+                                {label:"Feels like",val:displayTemp(h.feels,tu),bestVal:bh?displayTemp(bh.feels,tu):"-",    score:h.bd.temperature,   bestScore:bh?.bd.temperature},
+                                {label:"Rain",    val:`${h.p}%`,              bestVal:bh?`${bh.p}%`:"-",              score:h.bd.precipitation, bestScore:bh?.bd.precipitation},
                                 {label:"Wind",    val:`${h.w}mph`,            bestVal:bh?`${bh.w}mph`:"-",            score:h.bd.wind,          bestScore:bh?.bd.wind},
-                                {label:"AQI",     val:aqiLabel(h.aqi||40).l,  bestVal:bh?aqiLabel(bh.aqi||40).l:"-", score:h.bd.aqi,            bestScore:bh?.bd.aqi},
-                                {label:"Pollen",  val:polLabel(h.pollen||0).l,bestVal:bh?polLabel(bh.pollen||0).l:"-",score:h.bd.pollen,        bestScore:bh?.bd.pollen},
+                                {label:"Gusts",   val:h.gust==null?"No data":`${Math.round(h.gust)}mph`,bestVal:bh?.gust==null?"-":`${bh.gust}mph`,score:h.bd.wind,bestScore:bh?.bd.wind},
+                                {label:"Dew point",val:dewLabel(h.dew),       bestVal:bh?dewLabel(bh.dew):"-",        score:h.bd.dewPoint,      bestScore:bh?.bd.dewPoint},
+                                {label:"Air",     val:aqiLabel(h.aqi).l,      bestVal:bh?aqiLabel(bh.aqi).l:"-",      score:h.bd.aqi,           bestScore:bh?.bd.aqi},
                               ];
                               const hfc2=sc(h.score,T);
-                              const bfc=bh?sc(best.avgScore,T):T.dim;
+                              const bfc=bh?sc(best.score,T):T.dim;
                               return(
                                 <div style={{background:T.surface2,borderRadius:"0 0 8px 8px",border:`1px solid ${hfc2}80`,borderTop:"none",padding:"12px 10px"}}>
                                   {/* Header row */}
                                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:4,marginBottom:8}}>
                                     <div style={{...mono,fontSize:8,color:T.dim,letterSpacing:1}}></div>
                                     <div style={{...mono,fontSize:8,color:hfc2,letterSpacing:1,textAlign:"center"}}>{fmt12(h.hr)}</div>
-                                    <div style={{...mono,fontSize:8,color:bfc,letterSpacing:1,textAlign:"center"}}>{bh?`${fmt12(winStart)} ★`:"Best"}</div>
+                                    <div style={{...mono,fontSize:8,color:bfc,letterSpacing:1,textAlign:"center"}}>{bh?`${fmtRange(best.start,best.end)} ★`:"Best"}</div>
                                   </div>
                                   {/* Score row */}
                                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:4,marginBottom:10,paddingBottom:8,borderBottom:`1px solid ${T.border}`}}>
                                     <div style={{...mono,fontSize:9,color:T.muted,letterSpacing:0.5}}>Score</div>
                                     <div style={{...mono,fontSize:12,color:hfc2,fontWeight:700,textAlign:"center"}}>{h.score}</div>
-                                    <div style={{...mono,fontSize:12,color:bfc,fontWeight:700,textAlign:"center"}}>{bh?best.avgScore:"—"}</div>
+                                    <div style={{...mono,fontSize:12,color:bfc,fontWeight:700,textAlign:"center"}}>{bh?best.score:"—"}</div>
                                   </div>
                                   {/* Metric rows */}
                                   {metrics.map(({label,val,bestVal,score,bestScore})=>{
                                     const mc=sc(score,T);
                                     const bc=bestScore!=null?sc(bestScore,T):T.dim;
-                                    const diff=bestScore!=null?bestScore-score:null;
+                                    const diff=bestScore!=null&&score!=null?bestScore-score:null;
                                     return(
                                       <div key={label} style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:4,marginBottom:7,alignItems:"center"}}>
                                         <div style={{...mono,fontSize:9,color:T.muted,letterSpacing:0.5}}>{label}</div>
@@ -1112,18 +1095,18 @@ export default function App(){
             {/* SEO-rich description paragraphs — small and dim so real users skip past them */}
             <div style={{maxWidth:360,margin:"0 auto",display:"flex",flexDirection:"column",gap:10,marginBottom:20}}>
               <p style={{...mono,fontSize:8,color:T.dim,lineHeight:1.9,textAlign:"center",margin:0}}>
-                tempRUNture is a free running weather forecast app that scores every hour of the day based on seven factors: rain probability, wind speed, temperature, air quality index (AQI), pollen count, humidity, and UV index. It tells you the best time to run today and tomorrow — with a score out of 100, an outfit recommendation, and advice on which direction to start based on wind.
+                tempRUNture is a free running weather forecast app that scores every hour of the day based on six factors: rain, wind and gusts, feels-like temperature, dew point, air quality index (AQI), and UV index. It tells you the best time to run today and tomorrow — with a score out of 100, an outfit recommendation, and advice on which direction to start based on wind.
               </p>
               <p style={{...mono,fontSize:8,color:T.dim,lineHeight:1.9,textAlign:"center",margin:0}}>
-                Unlike a standard weather app, tempRUNture is built specifically for runners. It weighs each weather factor by how much it actually affects a run, calculates a wind chill-adjusted feels-like temperature, and factors in local air quality and pollen data from Open-Meteo. It works for runners anywhere in the world — just share your location and get an instant forecast.
+                Unlike a standard weather app, tempRUNture is built specifically for runners. It weighs each weather factor by how much it actually affects a run, uses the feels-like temperature, and factors in local air quality from Open-Meteo. It works for runners anywhere in the world — just share your location and get an instant forecast.
               </p>
               <p style={{...mono,fontSize:8,color:T.dim,lineHeight:1.9,textAlign:"center",margin:0}}>
-                Common questions it answers: What is the best time to run today? Is it too windy to run outside? What should I wear for my run? Is air quality good enough to run? What is the pollen count for running today? When is the coolest time to run?
+                Common questions it answers: What is the best time to run today? Is it too windy to run outside? What should I wear for my run? Is air quality good enough to run? When is the coolest time to run?
               </p>
             </div>
 
             <div style={{display:"flex",gap:12,justifyContent:"center",flexWrap:"wrap",marginBottom:20}}>
-              {[{label:"Free forever",icon:"✓"},{label:"Works anywhere",icon:"🌍"},{label:"No account needed",icon:"✓"},{label:"Live weather data",icon:"⚡"},{label:"Air quality & pollen",icon:"💚"}].map(({label,icon})=>(
+              {[{label:"Free forever",icon:"✓"},{label:"Works anywhere",icon:"🌍"},{label:"No account needed",icon:"✓"},{label:"Live weather data",icon:"⚡"},{label:"Air quality",icon:"💚"}].map(({label,icon})=>(
                 <div key={label} style={{...mono,fontSize:8,color:T.muted,letterSpacing:0.5,display:"flex",alignItems:"center",gap:4}}>
                   <span style={{color:T.green}}>{icon}</span>{label}
                 </div>

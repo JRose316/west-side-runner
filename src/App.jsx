@@ -148,7 +148,7 @@ export default function App() {
     <main style={{ transform:pull.distance || refreshing ? `translateY(${refreshing ? 54 : Math.min(pull.distance * 0.5, 60)}px)` : undefined, transition:pull.distance ? "none" : undefined }}>
       <header>
         <div><Logo /><p>{location?.name || "Finding you"}{weather && phase === "ready" && <span className={weather.isLive ? "live" : "guess"}>{weather.isLive ? "Live" : "Estimate, not live"}</span>}</p></div>
-        <button className="gear" aria-label="Settings" onClick={() => setShowSettings(true)}><Icon n="gear" /></button>
+        <button className="gear" aria-label="Settings" onClick={() => setShowSettings(true)}><Icon n="sliders" s={26} /></button>
       </header>
       <div className="days" data-at={view}>
         {[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}

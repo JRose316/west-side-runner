@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { WEIGHTS, scoreConditions, pickWindow } from "../src/scoring.js";
-import { hoursFromTomorrowIo, hoursFromOpenMeteo } from "../src/forecast.js";
+import { feelsLike, hoursFromTomorrowIo, hoursFromOpenMeteo } from "../src/forecast.js";
 
 const nice = { t:60, feels:60, dew:45, h:50, p:0, rainRate:0, w:4, gust:6, wd:270, u:1, aqi:30 };
 const day = (change = () => ({})) => Array.from({ length:24 }, (_, hr) => ({ hr, ...nice, ...change(hr) }));
@@ -78,12 +78,18 @@ test("wind from 350 and 10 degrees averages to north, not south", () => {
   assert.ok(best.wd < 15 || best.wd > 345, `got ${best.wd}`);
 });
 
+test("feels-like has no sudden jumps", () => {
+  assert.equal(Math.round(feelsLike(30, 10)), 21); // matches the National Weather Service chart
+  for (const wind of [0, 5, 14, 25]) for (let t = 0; t < 70; t += 0.5)
+    assert.ok(feelsLike(t + 0.5, wind) - feelsLike(t, wind) < 1.5, `${t}F at ${wind} mph`);
+});
+
 test("Tomorrow.io hours", () => {
   const at = (hour, values) => ({ time:new Date(2027, 0, 5, hour).toISOString(), values });
   const base = { temperature:38, temperatureApparent:31, dewPoint:20, humidity:50, precipitationProbability:5, rainIntensity:0, windSpeed:9, windGust:18, windDirection:300, uvIndex:1, weatherCode:1000 };
   const hours = hoursFromTomorrowIo({ timelines:{ hourly:[at(9, base), at(10, { ...base, weatherCode:8000 }), at(11, { ...base, weatherCode:6001 }), at(12, { ...base, temperature:undefined, temperatureApparent:undefined })] } });
   assert.deepEqual(hours.map(h => h.hr), [9, 10, 11]); // the hour with no temperature is dropped
-  assert.equal(hours[0].feels, 31);
+  assert.equal(Math.round(hours[0].feels), 32);
   assert.deepEqual(hours.map(h => [h.storm, h.ice]), [[false, false], [true, false], [false, true]]);
 });
 

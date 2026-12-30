@@ -7,6 +7,18 @@ const dayKey = d => d.toLocaleDateString("en-CA"); // 2026-12-30, in the runner'
 const hourKey = d => dayKey(d) + "T" + d.getHours();
 const usable = h => [h.feels, h.t, h.p, h.w].every(Number.isFinite); // can't be scored without these
 
+// Wind chill (the US National Weather Service formula, made for 50°F and below), fading out by 60°F.
+// The weather services switch theirs on suddenly at 40°F, which made 41°F look 8 degrees warmer than 39°F.
+// From 60°F up we use the service's own feels-like, which counts humidity in the heat.
+export function feelsLike(temp, wind, fromService) {
+  if (!Number.isFinite(temp)) return null;
+  if (temp >= 60) return num(fromService) ?? temp;
+  if (!(wind >= 3)) return temp;
+  const t = Math.min(temp, 50), p = Math.pow(wind, 0.16);
+  const drop = Math.max(0, t - (35.74 + 0.6215*t - 35.75*p + 0.4275*t*p));
+  return temp - drop * Math.min(1, (60 - temp) / 10);
+}
+
 // ─── Tomorrow.io ───────────────────────────────────────────────────────────────
 export function hoursFromTomorrowIo(data, air = new Map()) {
   const list = data?.timelines?.hourly;
@@ -17,12 +29,12 @@ export function hoursFromTomorrowIo(data, air = new Map()) {
     const icy = [v.freezingRainIntensity, v.sleetIntensity, v.iceAccumulation].some(x => x > 0);
     const rates = [v.rainIntensity, v.snowIntensity, v.sleetIntensity, v.freezingRainIntensity].filter(Number.isFinite);
     return {
-      date, hr:date.getHours(), t:num(v.temperature), feels:num(v.temperatureApparent) ?? num(v.temperature),
+      date, hr:date.getHours(), t:num(v.temperature), feels:feelsLike(v.temperature, v.windSpeed, v.temperatureApparent),
       dew:num(v.dewPoint), h:num(v.humidity), p, rainRate:rates.length ? rates.reduce((a, b) => a + b, 0) : null,
       w:num(v.windSpeed), gust:num(v.windGust), wd:num(v.windDirection), u:num(v.uvIndex), aqi:air.get(hourKey(date)) ?? null,
       snow:family === 5 || v.snowIntensity > 0,
       ice:family === 6 || family === 7 || (icy && p >= 20),
-      storm:family === 8 || v.thunderstormProbability >= 30,
+      storm:family === 8,
     };
   }).filter(usable);
 }
@@ -36,7 +48,7 @@ export function hoursFromOpenMeteo(data, air = new Map()) {
   return H.time.map((time, i) => {
     const date = new Date(time), next = i + 1, code = H.weather_code?.[next];
     return {
-      date, hr:date.getHours(), t:num(H.temperature_2m[i]), feels:num(H.apparent_temperature?.[i]) ?? num(H.temperature_2m[i]),
+      date, hr:date.getHours(), t:num(H.temperature_2m[i]), feels:feelsLike(H.temperature_2m[i], H.wind_speed_10m?.[i], H.apparent_temperature?.[i]),
       dew:num(H.dew_point_2m?.[i]), h:num(H.relative_humidity_2m?.[i]), p:num(H.precipitation_probability?.[next]),
       rainRate:num(H.precipitation?.[next]), w:num(H.wind_speed_10m?.[i]), gust:num(H.wind_gusts_10m?.[next]),
       wd:num(H.wind_direction_10m?.[i]), u:num(H.uv_index?.[next]), aqi:air.get(hourKey(date)) ?? null,

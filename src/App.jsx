@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from "react";
 import { pickWindow, DEAL_BREAKERS } from "./scoring.js";
-import { fetchLiveWeather } from "./forecast.js";
+import { fetchLiveWeather, feelsLike } from "./forecast.js";
 
 // ─── Themes ────────────────────────────────────────────────────────────────────
 const DARK = {
@@ -47,7 +47,6 @@ const aqiLabel = v => v==null?{l:"No data",k:"muted"}:v<=50?{l:"Good",k:"great"}
 const aqC = (v,T) => T[aqiLabel(v).k];
 const fmt12 = h => h===0||h===24?"12am":h<12?`${h}am`:h===12?"12pm":`${h-12}pm`;
 const compassLabel = d => ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(d/22.5)%16];
-const windChill = (t,w) => t>50||w<3?t:Math.round(35.74+0.6215*t-35.75*Math.pow(w,0.16)+0.4275*t*Math.pow(w,0.16));
 const toC = f => Math.round((f-32)*5/9);
 const displayTemp = (f,unit) => unit==="C"?`${toC(f)}°C`:`${f}°F`;
 const dewLabel = d => d==null?"No data":d<=55?"Dry":d<=60?"Mild":d<=65?"Humid":d<=70?"Muggy":"Very muggy";
@@ -90,7 +89,7 @@ function makeFallbackDay(date){
     const uc=hr>=7&&hr<=19?Math.sin(((hr-7)/12)*Math.PI):0;
     const uv=isR?0:parseFloat((m.uv*uc).toFixed(1));
     const aqi=Math.max(0,Math.round(m.aqi+aqO+(hr>=12&&hr<=17?10:0)));
-    return{hr,t:temp,feels:windChill(temp,wind),dew:Math.round(temp-(100-hum)*0.36),p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,gust:Math.round(wind*1.5),wd,h:hum,u:uv,aqi};
+    return{hr,t:temp,feels:Math.round(feelsLike(temp,wind)),dew:Math.round(temp-(100-hum)*0.36),p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,gust:Math.round(wind*1.5),wd,h:hum,u:uv,aqi};
   });
   const fmtL=d=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
   return{label:fmtL(date),hours,sunTimes:{sunrise:sunrises[mo],sunset:sunsets[mo]}};

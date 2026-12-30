@@ -62,6 +62,8 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .pinl, .pinr { position:absolute; top:2px; width:64px; z-index:2; overflow:visible } .pinl { left:-3px } .pinr { right:-3px }
 .no { height:182px; display:flex; justify-content:center; align-items:center; overflow:hidden; font-family:Anton,Impact,sans-serif; line-height:1; letter-spacing:-.015em }
 .no div { flex:none; white-space:nowrap; line-height:1.1 } .no small { font-size:.29em; letter-spacing:0; margin:0 .06em 0 .16em } .no small:last-child { margin-right:0 }
+.two { height:auto; padding:16px 16px 14px } .two > div { display:grid; gap:9px; line-height:1 } .two p { display:flex; align-items:flex-end; justify-content:space-between; height:.86em } .two span, .two small { flex:none; line-height:.86; margin:0 }
+.two p small { font-size:.36em } .two p:first-child small { margin-left:.16em } .two i { flex:1; align-self:center; height:.15em; margin-left:.09em; background:currentColor }
 .score { display:flex; align-items:center; gap:14px; padding:0 16px 14px }
 .badge { display:flex; align-items:center; gap:8px; padding:3px 12px; border-radius:7px; background:var(--volt); flex:none } .badge b { font:400 36px/1.25 Anton,Impact,sans-serif } .badge span { font-size:22px; font-weight:800 }
 .badge.bad { background:#c62f2f; color:#fff }
@@ -70,19 +72,23 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .tags div { display:grid; justify-items:center; padding:10px 0 11px; line-height:1.1 } .tags div + div { border-left:2px dashed #98a0b5 }
 .tags b { font-size:20px; font-weight:800; margin-top:4px; white-space:nowrap; letter-spacing:-.01em } .tags span { font-size:15px; font-weight:600; color:#4b5573; white-space:nowrap }
 .tags .i { color:var(--icon) } .tags .fair { color:#b56a00 } .tags .bad { color:#c62f2f }
-@media (max-width:350px) { .tags b { font-size:17px } .tags span { font-size:13px } }
+@media (max-width:350px) { .score { gap:10px } .badge { padding:3px 9px; gap:6px } .badge b { font-size:30px } .badge span { font-size:18px } .score p { font-size:15px } .score p b { font-size:19px } .tags b { font-size:17px } .tags span { font-size:13px } }
 .rest { padding:0 18px 20px; text-align:center; font-size:20px } .rest p + p { margin-top:6px; color:#4b5573 } .rest .main { margin-top:14px }
 .waiting { height:478px; overflow:hidden } .waiting .art { background:linear-gradient(#2b2a6b,#8a3f86 45%,#ee6a6c 78%,#ffb45e) } .waiting p { font-size:26px; font-weight:800; text-align:center; padding-top:120px }
 .waiting::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,#0000 35%,#ffffff8c 50%,#0000 65%) 200% 0/300% 100%; animation:shine 1.4s linear infinite } @keyframes shine { to { background-position:-100% 0 } }
 
-/* Hour lanes */
-.hours { padding-top:30px; color:#fff } .hours h2 { padding:0 16px 10px; text-shadow:0 1px 8px #1b205c66 }
-.track { list-style:none; padding:0; border-top:3.5px solid var(--lane) } .track li { border-bottom:3.5px solid var(--lane) }
-.track button { position:relative; display:flex; align-items:center; width:100%; height:44px; padding-left:16px; text-align:left; text-shadow:0 1px 5px #0b1f4a8c }
-.run { position:absolute; inset:0 auto 0 0; width:calc(178px + (100% - 194px) * var(--score) / 100); display:flex; align-items:center; justify-content:flex-end; padding-right:21px; clip-path:polygon(0 0,100% 0,calc(100% - 13px) 100%,0 100%) }
-.run em { font:400 22px/1 Anton,Impact,sans-serif } .track b { position:relative; width:78px; font-size:27px; font-weight:800; font-style:italic; line-height:1; white-space:nowrap } .deg { position:relative; font-weight:600 }
-.warn { position:relative; margin-left:9px; color:var(--volt); filter:drop-shadow(0 1px 2px #0b1f4a8c) }
-.track .best button { color:#0f1a3a; text-shadow:none } .best .run { background:var(--volt) }
+/* Hour bars */
+.hours { padding-top:28px; color:#fff } .hours h2 { padding:0 16px 10px; text-shadow:0 1px 8px #1b205c66 }
+.chart, .parts { display:grid; grid-template-columns:repeat(var(--n),minmax(0,64px)); justify-content:center; padding:0 10px }
+.chart { height:208px; border:solid var(--lane); border-width:3px 0; background:#10143c1f }
+.chart button { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:stretch; border-left:2px solid var(--lane); text-align:center; text-shadow:0 1px 4px #0b1f4a8c } .chart button:last-child { border-right:2px solid var(--lane) }
+.chart em { font:400 16px/1.25 Anton,Impact,sans-serif; margin-bottom:2px } .chart i { display:grid; justify-items:center; align-content:start; padding-top:4px; color:var(--volt) }
+.chart b { font-size:20px; font-style:italic; font-weight:800; line-height:27px; letter-spacing:-.02em }
+.chart .best em { font-size:18px } .chart .best i { border-top:6px solid var(--volt) } .chart .best b { background:var(--volt); color:#0f1a3a; text-shadow:none } .chart .open { background:#ffffff4d }
+.many em { font-size:15px } .many .best em { font-size:16px } .many b { font-size:18px }
+.parts { padding-top:6px; font-size:17px; font-weight:600; text-align:center; text-shadow:0 1px 6px #1b205c66 } .parts span { min-height:21px }
+@media (max-width:350px) { .many em, .many .best em { font-size:13px } .many b { font-size:15px } .many .i { width:13px } }
+.hours .details { margin:10px 16px 0; border-radius:12px; box-shadow:var(--edge) }
 .details { background:var(--card); color:var(--ink); padding:12px 16px 14px } .details p { display:flex; flex-wrap:wrap; gap:0 12px; font-size:20px } .details p b { width:auto; font-size:22px; font-style:normal } .bad { color:var(--bad); font-weight:700 }
 .details dl { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 8px; margin-top:8px } .details dt { font-size:16px; color:var(--soft) } .details dd { font-size:21px; font-weight:800; line-height:1.1; margin:0 } .details .vs { font-size:16px; font-weight:600; color:var(--soft) }
 
@@ -91,8 +97,10 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 [data-theme=dark] :is(.card,.details,.panel,.install) { --ink:#f3f5ff; --soft:#b9c2e6; --fair:#ffc062; --bad:#ff8d86; color:var(--ink) }
 .card > p { margin-top:5px; line-height:1.22 } .hours + .card { margin-top:28px }
 .dir { display:flex; gap:16px; align-items:center } .dir svg { width:98px; flex:none } .dir circle { fill:var(--volt) } .dir path { fill:#0f1a3a } .dir .calm { fill:none; stroke:#0f1a3a; stroke-width:7; stroke-linecap:round } .dir p { margin-top:4px; line-height:1.2 }
-.kit { display:grid; grid-template-columns:repeat(3,1fr); gap:18px 10px; margin-top:16px; text-align:center } .kit svg { display:block; width:78px; margin:0 auto 8px } .kit b { display:block; font-size:18px; font-weight:700; line-height:1.12 } .kit span { display:block; font-size:16px; line-height:1.12; color:var(--soft); margin-top:3px }
-.card .tip { margin-top:16px; color:var(--soft) }
+.wear { padding:14px 16px } .wear h2 { font-size:24px }
+.kit { list-style:none; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:9px 12px; margin-top:9px } .kit li { display:flex; gap:9px; align-items:flex-start } .kit svg { width:30px; flex:none; margin-top:2px } .kit p { font-size:15px; line-height:1.1; color:var(--soft) } .kit b { display:block; font-size:17px; font-weight:700; color:var(--ink) }
+.kit li:last-child:nth-child(odd) { grid-column:1/-1 }
+.wear .tip { margin-top:10px; font-size:16px; color:var(--soft) }
 .factors { list-style:none; padding:0; margin-top:14px; display:grid; gap:9px } .factors li { display:grid; grid-template-columns:96px 1fr 78px; gap:10px; align-items:center } .factors i { height:12px; border-radius:3px; background:#8790b83d; overflow:hidden } .factors u { display:block; height:100%; background:var(--good) } .factors u.fair { background:#f0a02b } .factors u.bad { background:#e0524c } .factors b { font-weight:700; text-align:right; white-space:nowrap }
 .finish > div { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px } .finish h2 { font-size:24px } .finish > div span { display:flex; gap:6px } .finish > div button { width:46px; height:46px; display:grid; place-items:center; border-radius:50% } .finish [aria-pressed=true] { background:var(--volt); color:#0f1a3a } .flip { transform:rotate(180deg) }
 .main { display:flex; justify-content:center; align-items:center; gap:9px; width:100%; min-height:52px; padding:8px 16px; border-radius:10px; background:var(--volt); color:#0f1a3a; font-size:22px; font-weight:800 } .main:disabled { opacity:.75 }
@@ -127,4 +135,4 @@ footer { color:#fff; padding:22px 16px 0; text-align:center } footer details { m
 /* Opening */
 .introcard { position:fixed; inset:0; z-index:30; display:grid; place-items:center; overflow:hidden } .introcard .back { position:absolute; inset:0; min-height:0 } .introcard .bend { opacity:.7 } .introcard .big { position:relative; transform-origin:0 0; font-size:min(49px,12.4vw); opacity:0 } .introcard .big em { font-size:1.7em; margin:0 .15em 0 .52em; padding:.065em .2em .043em .15em; border-radius:.11em } .introcard .big em::before { left:-.3em; width:.22em; background:linear-gradient(90deg,var(--volt) 0 20%,#0000 20% 50%,var(--volt) 50% 90%,#0000 90%) } .introcard.on .big { opacity:1 }
 .intro header .logo { visibility:hidden }
-@media (prefers-reduced-motion:reduce) { *, ::before, ::after { animation-duration:.01s!important; transition-duration:.01s!important } }
+@media (prefers-reduced-motion:reduce) { *, ::before, ::after { animation-duration:.01s!important; transition:none!important } }

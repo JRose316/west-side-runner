@@ -36,8 +36,8 @@ export function Wheel({ label, options, value, onChange, onRest }) {
     e.preventDefault(); spin(Math.max(0, Math.min(options.length - 1, middle() + by)), true);
   };
   return (
-    <div className="wheel" ref={box} role="listbox" aria-label={label} tabIndex={0} onScroll={scrolled} onKeyDown={keys}>
+    <div className="slot"><div className="wheel" ref={box} role="listbox" aria-label={label} tabIndex={0} onScroll={scrolled} onKeyDown={keys}>
       {options.map(([v, text], i) => <div key={v} role="option" aria-selected={i === at} onClick={() => spin(i, true)}>{text}</div>)}
-    </div>
+    </div></div>
   );
 }

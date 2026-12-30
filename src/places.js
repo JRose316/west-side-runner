@@ -2,6 +2,23 @@
 // Uses OpenStreetMap's free search, the same service that names your neighborhood. It allows a search when
 // someone presses the button, but not one on every letter typed.
 const SEARCH = "https://nominatim.openstreetmap.org/search";
+const REFUSED = [401, 403, 429];
+
+// OpenStreetMap's servers now and then turn a request away for a moment, then answer the next one.
+// So wait a little and ask again. It allows one request a second at most, so the waits are longer than that
+export async function askOpenStreetMap(url, waits = [1500, 2500]) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { headers:{ "Accept-Language":"en" }, signal:AbortSignal.timeout?.(8000) });
+      if (r.ok) return await r.json();
+      throw Object.assign(new Error(`OpenStreetMap answered ${r.status}`), { status:r.status });
+    } catch (err) {
+      // A clear "no" or a phone that is offline won't change in a second or two
+      if (i >= waits.length || REFUSED.includes(err.status) || globalThis.navigator?.onLine === false) throw err;
+      await new Promise(done => setTimeout(done, waits[i]));
+    }
+  }
+}
 const isZip = text => /^\d{5}(-\d{4})?$/.test(text);
 
 export function searchUrl(typed) {
@@ -27,11 +44,7 @@ export function placesFrom(results) {
   });
 }
 
-export async function findPlaces(typed) {
-  const r = await fetch(searchUrl(typed), { headers:{ "Accept-Language":"en" }, signal:AbortSignal.timeout?.(12000) });
-  if (!r.ok) throw new Error(`Place search answered ${r.status}`);
-  return placesFrom(await r.json());
-}
+export const findPlaces = async typed => placesFrom(await askOpenStreetMap(searchUrl(typed)));
 
 // What to tell someone when the phone doesn't give a location. Codes: 1 refused, 2 couldn't tell, 3 took too long
 export function locationHelp(code, agent = "", touch = 0) {

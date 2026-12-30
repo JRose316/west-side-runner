@@ -1,6 +1,7 @@
 // Everything the page says about a run: times, words, direction, clothes, sharing.
 // No page code in here. The score itself lives in scoring.js.
 
+import { askOpenStreetMap } from "./places.js";
 import { feelsLike } from "./forecast.js";
 import { sunTimes } from "./sun.js";
 
@@ -145,8 +146,7 @@ export function makeFallbackDay(date,{lat,lon}){
 export async function getLocationName(lat, lon) {
   const spot = `${Math.abs(lat).toFixed(2)}°${lat < 0 ? "S" : "N"}`;
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=15`, { headers:{ "Accept-Language":"en" } });
-    const a = (await r.json()).address;
+    const a = (await askOpenStreetMap(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=15`, [1500])).address;
     return { name:a.neighbourhood || a.suburb || a.city_district || a.quarter || a.city || a.town || a.village || a.hamlet || a.county || spot, region:a["ISO3166-2-lvl4"] || "", country:(a.country_code || "").toUpperCase() };
   } catch { return { name:spot }; }
 }

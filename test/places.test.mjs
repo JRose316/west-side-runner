@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { locationHelp, placesFrom, searchUrl } from "../src/places.js";
+import { askOpenStreetMap, locationHelp, placesFrom, searchUrl } from "../src/places.js";
 
 const params = typed => new URL(searchUrl(typed)).searchParams;
 const chicago = { lat:"41.8755616", lon:"-87.6244212", addresstype:"city", name:"Chicago", address:{ city:"Chicago", state:"Illinois", country:"United States", country_code:"us", "ISO3166-2-lvl4":"US-IL" } };
@@ -33,4 +33,19 @@ test("the help matches the phone and what went wrong", () => {
   assert.match(locationHelp(1, "Mozilla/5.0 (Linux; Android 16)").steps, /App info/);
   assert.match(locationHelp(1, "Mozilla/5.0 (Windows NT 10.0)").title, /browser/);
   for (const code of [2, 3]) assert.doesNotMatch(locationHelp(code, safari).title, /block/);
+});
+
+const answers = (...list) => { let asked = 0; globalThis.fetch = async () => { const a = list[asked++]; if (a instanceof Error) throw a; return a; }; return () => asked; };
+const yes = { ok:true, status:200, json:async () => ["found"] }, no = status => ({ ok:false, status }), cut = new TypeError("Failed to fetch");
+test("a search that is turned away for a moment is asked again", async () => {
+  let asked = answers(cut, yes);
+  assert.deepEqual(await askOpenStreetMap("x", [0, 0]), ["found"]); assert.equal(asked(), 2);
+  asked = answers(cut, no(503), yes);
+  assert.deepEqual(await askOpenStreetMap("x", [0, 0]), ["found"]); assert.equal(asked(), 3);
+});
+test("it gives up after the last try, and right away on a clear no", async () => {
+  let asked = answers(cut, cut, cut, yes);
+  await assert.rejects(askOpenStreetMap("x", [0, 0])); assert.equal(asked(), 3);
+  asked = answers(no(429), yes);
+  await assert.rejects(askOpenStreetMap("x", [0, 0])); assert.equal(asked(), 1);
 });

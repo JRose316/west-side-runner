@@ -4,6 +4,7 @@ import { fetchLiveWeather } from "./forecast.js";
 import { skyAt } from "./sky.js";
 import { sunTimes } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
+import { kept, updateIfNew } from "./update.js";
 import { airWord, clockText, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
 import { Logo, Track } from "./ui/art.jsx";
 import { Bib, BigNumber, WindowNumber } from "./ui/bib.jsx";
@@ -28,13 +29,13 @@ export default function App() {
   const [phase, setPhase] = useState("init"); // init, location, loading, ready, error
   const [location, setLocation] = useState(null);
   const [weather, setWeather] = useState(null);
-  const [view, setView] = useState("today");
+  const [view, setView] = useState(kept?.view === "tomorrow" ? "tomorrow" : "today");
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [showInstall, setShowInstall] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [intro, setIntro] = useState(wantsIntro);
+  const [intro, setIntro] = useState(() => !kept && wantsIntro());
   const [clock, setClock] = useState(0);
   const lastTry = useRef(0); // when we last tried a background refresh
   const key = settings.apiKey || DEFAULT_SETTINGS.apiKey;
@@ -96,11 +97,21 @@ export default function App() {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
   }, [phase, weather, location, key, loadWeather]);
 
+  // Coming back to the app: load the newest version if there is one, but not while Settings is open
+  const now = useRef(); now.current = { view, showSettings };
+  const update = useCallback(() => { if (!now.current.showSettings) updateIfNew({ view:now.current.view }, () => !now.current.showSettings); }, []);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible") update(); };
+    document.addEventListener("visibilitychange", back); addEventListener("pageshow", back);
+    return () => { document.removeEventListener("visibilitychange", back); removeEventListener("pageshow", back); };
+  }, [update]);
+
   const refresh = useCallback(() => {
     const at = location || DEFAULT_LOC;
+    update();
     setRefreshing(true);
     fetchLiveWeather(at.lat, at.lon, key).then(setWeather).catch(() => {}).finally(() => setRefreshing(false));
-  }, [location, key]);
+  }, [location, key, update]);
   const pull = usePull(phase === "ready" && !refreshing && !showSettings, refresh);
 
   // ─── Place ───

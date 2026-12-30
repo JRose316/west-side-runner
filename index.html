@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
+    <!-- If the page opens in the seconds when an update is going live, a file can be missing. Try again, up to 3 times -->
+    <script>
+      addEventListener("error", function (e) {
+        var t = e.target;
+        if (!t || !/\/assets\/index-/.test(t.src || t.href || "")) return;
+        try { var n = +sessionStorage.getItem("wsr_retry") || 0; if (n >= 3) return; sessionStorage.setItem("wsr_retry", n + 1); setTimeout(function () { location.reload(); }, 1500); } catch (_) {}
+        window.retrying = true;
+      }, true);
+      addEventListener("load", function () { if (!window.retrying) try { sessionStorage.removeItem("wsr_retry"); } catch (_) {} });
+    </script>
+
     <!-- Primary SEO -->
     <title>tempRUNture — Find Your Perfect Time to Run</title>
     <meta name="description" content="tempRUNture scores every hour of the day based on rain, wind, temperature, air quality, dew point and UV to tell you the exact best window to run. Free, live weather, works anywhere." />

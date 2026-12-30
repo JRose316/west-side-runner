@@ -39,6 +39,7 @@ const COMPASS = ["north","northeast","east","southeast","south","southwest","wes
 export const compassWord = d => COMPASS[Math.round(d / 45) % 8];
 export function getDirection(wd, ws) {
   if (ws < 6) return { calm:true, headline:"Go any way you like", detail:`The wind is calm at ${ws} mph, so start whichever way suits your route.` };
+  if (!Number.isFinite(wd)) return { calm:true, headline:"Start into the wind", detail:`The forecast is missing the direction of the ${ws} mph wind. If you can feel it outside, face it first.` };
   const from = compassWord(wd);
   return { calm:false, headline:`Head ${from} first`, detail:`The wind is ${ws} mph from the ${from}. Face it while you're fresh, and it pushes you home.` };
 }

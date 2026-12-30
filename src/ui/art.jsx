@@ -35,7 +35,7 @@ export function SkyArt({ sky, scene, wet }) {
       {!drawn && <path d={bridge ? `M0 ${shore}V${DECK + 1}q70-5 144 1t126-3 91 1V${shore}Z` : `M0 ${shore}V96q46-16 96 0t92 2 92-12 81 6V${shore}Z`} fill={hill} />}
       {bridge && <Bridge cx={cx} y={DECK} s={S} ink={ink} />}
       {drawn && <Landmark scene={scene} y={shore} />}
-      {sky.dark && extras.lights.map(([x, y, r, o], i) => <circle key={i} cx={x} cy={y} r={r} fill="#ffdca0" opacity={o} />)}
+      {sky.dark && !land && extras.lights.map(([x, y, r, o], i) => <circle key={i} cx={x} cy={y} r={r} fill="#ffdca0" opacity={o} />)}
       <rect y={shore - 0.3} width={W} height={H - shore + 0.3} fill={land ? ink : `url(#${id}w)`} />
       {land && <path d={`M0 ${H - 9}Q90 ${shore + 1} 190 ${H - 10}T361 ${shore + 5}`} fill="none" stroke={hill} strokeWidth="3" />}
       {(sky.isDay || sky.dark) && !high && !land && <g fill="#fff0c0">{extras.ripples.map(([x, y, w, o], i) => <rect key={i} x={x} y={y} width={w} height="1.7" rx=".9" opacity={o} />)}</g>}

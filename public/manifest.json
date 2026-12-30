@@ -4,10 +4,10 @@
   "description": "Live scored run windows with weather and air quality",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#050c08",
-  "theme_color": "#050c08",
+  "background_color": "#3b78d6",
+  "theme_color": "#3b78d6",
   "icons": [
-    { "src": "/icon-dark-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-dark-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "/icon-bib-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-bib-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

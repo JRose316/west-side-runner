@@ -2,6 +2,7 @@
 // No page code in here. The score itself lives in scoring.js.
 
 import { feelsLike } from "./forecast.js";
+import { sunTimes } from "./sun.js";
 
 // ─── Words and numbers ─────────────────────────────────────────────────────────
 export const scoreWord = s => s >= 80 ? "Perfect" : s >= 65 ? "Good" : s >= 45 ? "Fair" : "Skip it";
@@ -120,13 +121,10 @@ const SEA = {
   11:{base:41,sw:7,rain:.35,wind:13,hum:63,uv:2,prev:315,aqi:35},
 };
 function seededRand(seed){let s=seed;return()=>{s=(s*1664525+1013904223)&0xffffffff;return(s>>>0)/0xffffffff;};}
-export function makeFallbackDay(date){
+export function makeFallbackDay(date,{lat,lon}){
   const m=SEA[date.getMonth()],rand=seededRand(date.getFullYear()*10000+date.getMonth()*100+date.getDate());
   const isR=rand()<m.rain,ri=isR?0.4+rand()*0.6:0,wm=0.7+rand()*0.6,to=(rand()-0.5)*m.sw*2;
   const wd=Math.round((m.prev+(rand()-0.5)*90+360)%360),aqO=(rand()-0.5)*20;
-  const mo=date.getMonth();
-  const sunrises=[7.2,6.8,6.1,5.3,4.7,4.4,4.6,5.2,5.9,6.6,7.2,7.5];
-  const sunsets=[16.7,17.3,18.0,18.7,19.4,19.9,19.8,19.2,18.3,17.4,16.7,16.4];
   const hours=Array.from({length:19},(_,i)=>{
     const hr=i+5,tc=-Math.cos(((hr-6)/9)*Math.PI)*m.sw,temp=Math.round(m.base+to+tc);
     const rc=isR?30+ri*50*Math.sin(((hr-8)/13)*Math.PI):5+rand()*8;
@@ -138,7 +136,7 @@ export function makeFallbackDay(date){
     return{hr,t:temp,feels:Math.round(feelsLike(temp,wind)),dew:Math.round(temp-(100-hum)*0.36),p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,gust:Math.round(wind*1.5),wd,h:hum,u:uv,aqi};
   });
   const fmtL=d=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
-  return{label:fmtL(date),hours,sunTimes:{sunrise:sunrises[mo],sunset:sunsets[mo]}};
+  return{label:fmtL(date),hours,sunTimes:sunTimes(date,lat,lon)};
 }
 
 // ─── Location name ─────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 {
   "name": "tempRUNture",
   "short_name": "tempRUNture",
-  "description": "Live scored run windows with weather, air quality & pollen",
+  "description": "Live scored run windows with weather and air quality",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#050c08",

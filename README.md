@@ -1,8 +1,8 @@
 # West Side Runner 🏃
 
 Daily run forecast for the West Side Highway, NYC.
-Optimized for 96th St — scores every hour 5am–9pm on temp, rain, wind,
-humidity, and UV. Recommends the best 2-hour window, which direction to
+Optimized for 96th St — scores 5am–11pm on rain, wind and gusts, feels-like
+temperature, dew point, air quality and UV. Recommends the best 2-hour window, which direction to
 start, and what to wear.
 
 ## Local development

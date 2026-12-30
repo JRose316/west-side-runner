@@ -1,7 +1,7 @@
 import test from "node:test";
 import { compassWord, getDirection } from "../src/run.js";
 import assert from "node:assert/strict";
-import { WEIGHTS, scoreConditions, pickWindow } from "../src/scoring.js";
+import { WEIGHTS, scoreConditions, pickWindow, topHours } from "../src/scoring.js";
 import { feelsLike, hoursFromTomorrowIo, hoursFromOpenMeteo } from "../src/forecast.js";
 
 const nice = { t:60, feels:60, dew:45, h:50, p:0, rainRate:0, w:4, gust:6, wd:270, u:1, aqi:30 };
@@ -105,4 +105,12 @@ test("a forecast with no wind direction gives none, not north", () => {
   assert.equal(getDirection(null, 12).headline, "Start into the wind");
   assert.equal(getDirection(270, 12).headline, "Head west first");
   assert.equal(compassWord(303), "northwest");
+});
+
+test("medals go to the three best hours, and a tie goes to the best window first", () => {
+  const best = { start:12.5, end:14.5 }, at = (hr, score) => ({ hr, score });
+  assert.deepEqual(topHours([at(8, 70), at(11, 82), at(13, 82), at(15, 90)], best), [15, 13, 11]);
+  assert.deepEqual(topHours([at(8, 70), at(9, 70), at(10, 70), at(11, 70)], best), [8, 9, 10]);
+  assert.deepEqual(topHours([at(21, 60), at(22, 64)], { start:21, end:23 }), [22, 21]);
+  assert.deepEqual(topHours([at(21, 60)], null), []); // no window worth running, no medals
 });

@@ -18,3 +18,17 @@ export const Icon = ({ n, s = 24, className = "" }) =>
 
 /* Points the way the air is moving. Forecasts give the direction the wind comes from, so it's turned around */
 export const WindArrow = ({ from }) => <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 20.500 13H15v9.500H9V13H3.500Z" transform={`rotate(${from + 180} 12 12)`} /></svg>;
+
+/* First, second and third place. The shape comes from the medal in Josh's movie tracker */
+const METALS = [["#fff0a8", "#f3bf35", "#b97a0c", "#ffd75e", "#a86c08", "#4a2b00"], ["#ffffff", "#c2cad6", "#7c8798", "#e6ebf2", "#76818f", "#28303d"], ["#ffd9b0", "#cf8748", "#8a4a1b", "#e7a266", "#87481a", "#401d05"]];
+const EDGE = Array.from({ length:32 }, (_, i) => { const a = i * Math.PI / 16, r = i % 2 ? 15.700 : 17.500; return `${(20 + r * Math.sin(a)).toFixed(1)},${(32 - r * Math.cos(a)).toFixed(1)}`; }).join(" ");
+export const Medal = ({ place }) => {
+  const [light, mid, dark, face, rim, ink] = METALS[place - 1];
+  return (
+    <svg className="medal" viewBox="2 14 36 36" aria-hidden="true">
+      <defs><linearGradient id={"metal" + place} x2="1" y2="1"><stop stopColor={light} /><stop offset=".45" stopColor={mid} /><stop offset="1" stopColor={dark} /></linearGradient></defs>
+      <polygon points={EDGE} fill={`url(#metal${place})`} /><circle cx="20" cy="32" r="13.200" fill={face} stroke={rim} strokeWidth="1.200" />
+      <text x="20" y="39.800" textAnchor="middle" fill={ink}>{place}</text>
+    </svg>
+  );
+};

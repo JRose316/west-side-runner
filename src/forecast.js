@@ -2,6 +2,8 @@
 // Main source: Tomorrow.io. If it can't answer (for example the free plan's 25 requests
 // an hour are used up), the real forecast from Open-Meteo is used instead.
 
+import { sunTimes } from "./sun.js";
+
 const num = v => Number.isFinite(v) ? v : null;
 const dayKey = d => d.toLocaleDateString("en-CA"); // 2026-12-30, in the runner's own time zone
 const hourKey = d => dayKey(d) + "T" + d.getHours();
@@ -79,7 +81,7 @@ export async function fetchLiveWeather(lat, lon, apiKey) {
   const [main, airRes, meteo] = await Promise.allSettled([
     getJson(`https://api.tomorrow.io/v4/weather/forecast?location=${lat},${lon}&timesteps=1h&units=imperial&apikey=${apiKey}`),
     getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?${place}&hourly=us_aqi&forecast_days=2`),
-    getJson(`https://api.open-meteo.com/v1/forecast?${place}&daily=sunrise,sunset&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=2`),
+    getJson(`https://api.open-meteo.com/v1/forecast?${place}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=2`),
   ]);
   const air = airByHour(airRes.value);
   let all, source = "Tomorrow.io";
@@ -95,14 +97,12 @@ export async function fetchLiveWeather(lat, lon, apiKey) {
   }
 
   const now = new Date(), tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
-  const daily = meteo.value?.daily;
-  const clock = (text, usual) => { if (!text) return usual; const d = new Date(text); return d.getHours() + d.getMinutes() / 60; };
   const day = d => {
-    const key = dayKey(d), i = daily?.time?.indexOf(key) ?? -1;
+    const key = dayKey(d);
     return {
       label:d.toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" }),
       hours:all.filter(h => dayKey(h.date) === key),
-      sunTimes:{ sunrise:clock(daily?.sunrise?.[i], 6.5), sunset:clock(daily?.sunset?.[i], 19.5) },
+      sunTimes:sunTimes(d, lat, lon),
     };
   };
   return { isLive:true, source, fetchedAt:Date.now(), today:day(now), tomorrow:day(tomorrow) };

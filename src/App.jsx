@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { pickWindow, DEAL_BREAKERS } from "./scoring.js";
 import { fetchLiveWeather } from "./forecast.js";
 import { skyAt } from "./sky.js";
+import { sunTimes } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
 import { airWord, clockText, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
 import { Logo, Track } from "./ui/art.jsx";
@@ -20,7 +21,7 @@ const TOP_COLOR = { sunset:["#3b78d6","#0b1238"], forest:["#23965f","#0f4a30"], 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };
 const write = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch {} };
 const dayName = d => d.toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" });
-const seasonal = () => { const now = new Date(), tom = new Date(now); tom.setDate(now.getDate() + 1); return { isLive:false, today:makeFallbackDay(now), tomorrow:makeFallbackDay(tom) }; };
+const seasonal = loc => { const now = new Date(), tom = new Date(now); tom.setDate(now.getDate() + 1); return { isLive:false, today:makeFallbackDay(now, loc), tomorrow:makeFallbackDay(tom, loc) }; };
 const quality = s => s == null ? "" : s >= 65 ? "" : s >= 45 ? "fair" : "bad";
 
 export default function App() {
@@ -34,7 +35,7 @@ export default function App() {
   const [showInstall, setShowInstall] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [intro, setIntro] = useState(wantsIntro);
-  const [, setClock] = useState(0);
+  const [clock, setClock] = useState(0);
   const lastTry = useRef(0); // when we last tried a background refresh
   const key = settings.apiKey || DEFAULT_SETTINGS.apiKey;
 
@@ -42,9 +43,9 @@ export default function App() {
   const isDark = useMemo(() => {
     if (settings.theme === "dark") return true;
     if (settings.theme === "light") return false;
-    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, sun = weather?.today?.sunTimes;
-    return h < (sun?.sunrise ?? 6.5) || h >= (sun?.sunset ?? 19.5);
-  }, [settings.theme, weather]);
+    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, sun = sunTimes(now, (location || DEFAULT_LOC).lat, (location || DEFAULT_LOC).lon);
+    return h < sun.sunrise || h >= sun.sunset;
+  }, [settings.theme, location, weather, clock]);
   const track = TRACKS[settings.track] ? settings.track : "sunset";
   useEffect(() => {
     const root = document.documentElement, color = TOP_COLOR[track][isDark ? 1 : 0];
@@ -59,7 +60,7 @@ export default function App() {
     catch (err) {
       if (err.status === 401 || err.status === 403) { setLoadError("The weather service didn't accept the app's key."); setPhase("error"); return; }
       if (err.status === 429) { setLoadError("The free weather limit was reached. Try again in a few minutes."); setPhase("error"); return; }
-      setWeather(seasonal()); setPhase("ready");
+      setWeather(seasonal(loc)); setPhase("ready");
     }
   }, []);
 
@@ -129,7 +130,7 @@ export default function App() {
     <main><header><Logo /></header>
       <section className="card message"><h2>Couldn't load the forecast</h2><p>{loadError}</p>
         <button className="main" onClick={() => loadWeather(location || DEFAULT_LOC, key)}>Try again</button>
-        <button className="link" onClick={() => { setWeather(seasonal()); setPhase("ready"); }}>Use seasonal estimates instead</button>
+        <button className="link" onClick={() => { setWeather(seasonal(location || DEFAULT_LOC)); setPhase("ready"); }}>Use seasonal estimates instead</button>
         <small>Seasonal estimates are typical numbers for this time of year, not today's weather.</small>
       </section></main>
   );
@@ -161,7 +162,7 @@ export default function App() {
 
 // ─── One day: Today or Tomorrow ────────────────────────────────────────────────
 function Day({ view, weather, location, settings, onTomorrow }) {
-  const day = weather[view], sun = day.sunTimes || { sunrise:6.5, sunset:19.5 }, unit = settings.tempUnit || "F";
+  const day = weather[view], sun = day.sunTimes, unit = settings.tempUnit || "F";
   // For today: only windows that start from now on
   const clock = new Date(), now = view === "today" ? clock.getHours() + clock.getMinutes() / 60 : null;
   const { hours, windows, top, best } = pickWindow(day.hours || [], { now, sunTimes:sun, daylightOnly:settings.daylightOnly });

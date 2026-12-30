@@ -23,7 +23,7 @@ export function Hours({ hours, best, sun, unit }) {
           return (
             <button key={h.hr} className={(inBest ? "best" : "") + (isOpen ? " open" : "")} aria-expanded={isOpen}
               aria-label={`${clockText(h.hr)}, ${h.score}, ${scoreWord(h.score)}`} onClick={() => setOpen(isOpen ? null : h.hr)}>
-              <em>{h.score}</em>
+              <em className={h.score === 100 ? "full" : undefined}>{h.score}</em>
               <i style={{ height:tall(h.score), background:`linear-gradient(${from}, ${to})` }}>{h.dealBreakers.length > 0 && <Icon n="alert" s={16} />}</i>
               <b>{h.hr % 12 || 12}</b>
             </button>

@@ -54,16 +54,15 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 /* The bib */
 .bib { position:relative; margin:16px 16px 0; border-radius:9px; color:#0f1a3a; background:linear-gradient(115deg,#0000 30%,#0000000a 38%,#0000 47% 70%,#00000009 78%,#0000 86%),var(--bib); box-shadow:0 18px 34px #0b104073,0 2px 5px #0005 }
 [data-theme=dark] .bib { --bib:#f1f3f2 }
-.art { position:relative; height:138px; border-radius:9px 9px 0 0; overflow:hidden; color:#fff; text-align:center; text-shadow:0 1px 8px #1b205ca6,0 0 2px #1b205c66 }
+.art { position:relative; width:100%; aspect-ratio:361/138; min-height:138px; border-radius:9px 9px 0 0; overflow:hidden; color:#fff; text-align:center; text-shadow:0 1px 8px #1b205ca6,0 0 2px #1b205c66 }
 .art .sky { position:absolute; inset:0; width:100%; height:100% }
 .art h2, .art p { position:relative } .art h2 { font-size:27px; padding:7px 52px 0 } .art p { font-size:18px; font-weight:600; line-height:1.1 }
 .landmark { fill:var(--ink); color:var(--ink) } .landmark .far { fill:var(--far) } .landmark .snow { fill:#fff; opacity:.8 } .landmark path.hole:not([fill=none]) { fill:var(--glow) } .landmark circle.hole { fill:var(--glow) } .landmark .hole[fill=none] { stroke:var(--glow) }
 .landmark.red, .landmark .red { fill:#a3372c; color:#a3372c } .landmark.gold { fill:#d99a1c; color:#d99a1c } .landmark .ink { fill:var(--ink) }
 .pinl, .pinr { position:absolute; top:2px; width:64px; z-index:2; overflow:visible } .pinl { left:-3px } .pinr { right:-3px }
 .no { height:182px; display:flex; justify-content:center; align-items:center; overflow:hidden; font-family:Anton,Impact,sans-serif; line-height:1; letter-spacing:-.015em }
-.no div { flex:none; white-space:nowrap; line-height:1.1 } .no small { font-size:.29em; letter-spacing:0; margin:0 .06em 0 .16em } .no small:last-child { margin-right:0 }
-.two { height:auto; padding:16px 16px 14px } .two > div { display:grid; gap:9px; line-height:1 } .two p { display:flex; align-items:flex-end; justify-content:space-between; height:.86em } .two span, .two small { flex:none; line-height:.86; margin:0 }
-.two p small { font-size:.36em } .two p:first-child small { margin-left:.16em } .two i { flex:1; align-self:center; height:.15em; margin-left:.09em; background:currentColor }
+.no div { flex:none; white-space:nowrap; line-height:1.1 } .no small { font-size:.36em; letter-spacing:0; margin-left:.14em }
+.time { height:130px; padding-top:6px } .time i { display:inline-block; width:.24em; height:.105em; margin:0 .09em; vertical-align:.31em; background:currentColor }
 .score { display:flex; align-items:center; gap:14px; padding:0 16px 14px }
 .badge { display:flex; align-items:center; gap:8px; padding:3px 12px; border-radius:7px; background:var(--volt); flex:none } .badge b { font:400 36px/1.25 Anton,Impact,sans-serif } .badge span { font-size:22px; font-weight:800 }
 .badge.bad { background:#c62f2f; color:#fff }
@@ -83,6 +82,7 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .chart { height:208px; border:solid var(--lane); border-width:3px 0; background:#10143c1f }
 .chart button { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:stretch; border-left:2px solid var(--lane); text-align:center; text-shadow:0 1px 4px #0b1f4a8c } .chart button:last-child { border-right:2px solid var(--lane) }
 .chart em { font:400 16px/1.25 Anton,Impact,sans-serif; margin-bottom:2px } .chart i { display:grid; justify-items:center; align-content:start; padding-top:4px; color:var(--volt) }
+.many .full { font-size:13px!important; line-height:20px; letter-spacing:-.03em; margin-inline:-4px }
 .chart b { font-size:20px; font-style:italic; font-weight:800; line-height:27px; letter-spacing:-.02em }
 .chart .best em { font-size:18px } .chart .best i { border-top:6px solid var(--volt) } .chart .best b { background:var(--volt); color:#0f1a3a; text-shadow:none } .chart .open { background:#ffffff4d }
 .many em { font-size:15px } .many .best em { font-size:16px } .many b { font-size:18px }

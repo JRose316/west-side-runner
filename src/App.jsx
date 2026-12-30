@@ -59,8 +59,7 @@ export default function App() {
     setPhase("loading"); setLoadError("");
     try { setWeather(await fetchLiveWeather(loc.lat, loc.lon, apiKey)); setPhase("ready"); }
     catch (err) {
-      if (err.status === 401 || err.status === 403) { setLoadError("The weather service didn't accept the app's key."); setPhase("error"); return; }
-      if (err.status === 429) { setLoadError("The free weather limit was reached. Try again in a few minutes."); setPhase("error"); return; }
+      if (err.refused) { setLoadError("The weather services aren't answering right now. Try again in a few minutes."); setPhase("error"); return; }
       setWeather(seasonal(loc)); setPhase("ready");
     }
   }, []);
@@ -204,7 +203,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
         </div>
       </Bib>
       <Hours hours={left} best={null} sun={sun} unit={unit} />
-      <About />
+      <About updated={weather.fetchedAt} source={weather.source} />
     </>;
   }
 
@@ -242,7 +241,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
     </section>
     <Why best={best} unit={unit} />
     <Finish best={best} day={day} view={view} location={location} unit={unit} />
-    <About updated={weather.fetchedAt} />
+    <About updated={weather.fetchedAt} source={weather.source} />
   </>;
 }
 
@@ -274,15 +273,19 @@ function Finish({ best, day, view, location, unit }) {
   );
 }
 
-function About({ updated }) {
+const SOURCES = { "Open-Meteo":["Open-Meteo.com", "https://open-meteo.com/"], "Tomorrow.io":["Tomorrow.io", "https://www.tomorrow.io/"] };
+
+function About({ updated, source }) {
   const min = updated ? Math.round((Date.now() - updated) / 60000) : null;
   return (
     <footer>
       {min !== null && <p>Updated {min < 1 ? "just now" : min === 1 ? "1 minute ago" : `${min} minutes ago`}</p>}
+      {SOURCES[source] && <p>Weather data by <a href={SOURCES[source][1]} target="_blank" rel="noopener">{SOURCES[source][0]}</a></p>}
       <details><summary>About tempRUNture</summary>
         <p>tempRUNture is a free running weather forecast app that scores every hour of the day based on six factors: rain, wind and gusts, feels-like temperature, dew point, air quality index (AQI), and UV index. It tells you the best time to run today and tomorrow, with a score out of 100, an outfit recommendation, and advice on which direction to start based on wind.</p>
         <p>Unlike a standard weather app, tempRUNture is built specifically for runners. It weighs each weather factor by how much it actually affects a run, uses the feels-like temperature, and factors in local air quality from Open-Meteo. It works for runners anywhere in the world. Just share your location and get an instant forecast.</p>
         <p>Common questions it answers: What is the best time to run today? Is it too windy to run outside? What should I wear for my run? Is air quality good enough to run? When is the coolest time to run?</p>
+        <p>The forecast comes from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), with <a href="https://www.tomorrow.io/" target="_blank" rel="noopener">Tomorrow.io</a> as the backup. Air quality comes from CAMS ENSEMBLE through Open-Meteo. We turn their numbers into the run score.</p>
         <p>Free forever. No account needed. © {new Date().getFullYear()} temprunture.com</p>
       </details>
     </footer>

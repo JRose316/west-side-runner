@@ -51,11 +51,19 @@ const hole = d => `<path d="${d}" class="hole"/>`;
 
 const giraffe = P("M0 0V-26q-1-6-6-8L-12-56l-5 2-1-2 5-4 2-3h2l1 5 4 20 12 6q3 2 3 8V0h-2.500V-18L-2-18V0Z");
 
+// New York: the Empire State Building, the Statue of Liberty and a bridge like the George Washington
+const empire = (x, s) => at(x, 0, s, P(boxes([[-19, 38, 9], [-15, 30, 22], [-10.5, 21, 62], [-8, 16, 69], [-5.500, 11, 74]]) + "M-3.500-74-2.600-84h5.200L3.500-74ZM-2-84-1-89H1L2-84ZM-.6-88h1.200v-14h-1.200Z") + line("M-6.500-59V-12M-2.200-66V-12M2.200-66V-12M6.500-59V-12", 1, 'class="hole" opacity=".55"'));
+const liberty = (x, s) => at(x, 0, s, P(boxes([[-26, 52, 5], [-17, 34, 10]]) + "M-11-10-9.500-31h19L11-10ZM-11.500-31h23v-3.500h-23Z"
+  + "M-9-34Q-8.500-48-8-55-8.500-63-6.500-69-8-76-9.500-83l3.200-1Q-4-77-2.500-71.500H3Q7-71 8-65 9.500-60 8-54 8.500-46 9.500-34ZM3.500-66 9.500-68 12-57 6-55ZM-1.700-70v-4h3.400v4ZM-11.700-85h6l-.8-2.500h-4.400ZM-8.700-83.500h1.800v-3h-1.800ZM-8.700-87.500q-3-3 .2-7.500 3.600 4 1.200 7.500Z")
+  + `<ellipse cx="0" cy="-76" rx="2.900" ry="3.600"/>` + P("M-3.600-77.500h7.200v-1.800h-7.200Z" + [-66, -44, -22, 0, 22, 44, 66].map(a => { const r = a * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); return `M${n * 2.6 - c * 0.7} ${-78 - c * 1.2 - n * 0.7} ${n * 8} ${-78 - c * 7} ${n * 2.6 + c * 0.7} ${-78 - c * 1.2 + n * 0.7}Z`; }).join(""))
+  + line("M-4.500-36Q-5-50-2-62M0-36Q-1-48 3-57M4.500-36Q4-45 6-52", 0.8, 'class="hole" opacity=".5"') + hole("M-6-27h2.500v10h-2.500ZM-1.200-27h2.400v10h-2.400ZM3.500-27h2.500v10h-2.500Z"));
+const steel = (h, w) => x => P(`M${x - w} 3V${-h}h${w * 0.55}V3ZM${x + w * 0.45} 3V${-h}h${w * 0.55}V3ZM${x - w} ${-h}h${w * 2}v5h${-w * 2}ZM${x - w} ${-h * 0.55}h${w * 2}v2.600h${-w * 2}Z`) + line(`M${x - w * 0.45} ${-h + 5} ${x + w * 0.45} ${-h * 0.55}M${x + w * 0.45} ${-h + 5} ${x - w * 0.45} ${-h * 0.55}M${x - w * 0.45} ${-h * 0.5} ${x + w * 0.45}-10M${x + w * 0.45} ${-h * 0.5} ${x - w * 0.45}-10`, 1);
+
 // ─── The scenes ───
 const deco = x => P(`M${x - 6} 0V-60h4V0ZM${x + 2} 0V-60h4V0ZM${x - 5}-60h10v4h-10ZM${x - 5}-48h10v3.500h-10ZM${x - 5}-36h10v3.500h-10ZM${x - 5}-25h10v3h-10Z`);
 const plain = x => P(`M${x - 5} 0V-56h3.500V0ZM${x + 1.500} 0V-56H${x + 5}V0ZM${x - 4}-56h8v3h-8ZM${x - 4}-40h8v2.500h-8Z`) + line(`M${x - 3}-38 ${x + 3}-18M${x + 3}-38 ${x - 3}-18`, 1);
 const SCENES = {
-  hudson:null, // the George Washington Bridge, drawn in ui/art.jsx
+  newyork:{ mid:180.5, art:suspension(131, 230, 54, 9, steel(54, 6)) + one(box(262, 99, 13)) + city(262, 361, 20, 5) + empire(290, 0.75) + P("M34 0q40-7 80 0Z") + liberty(76, 0.8) },
   water:null,  // hills, sun and water
   goldengate:{ red:true, art:far("M0 0V-18Q30-34 64-14T110 0ZM250 0Q290-30 330-26T361-34V0Z") + suspension(108, 252, 60, 13, deco) },
   lisbon:{ red:true, art:far(HILLS) + city(0, 80, 12) + suspension(112, 250, 56, 14, plain) },
@@ -146,7 +154,7 @@ function half(tower) { return suspension(74, 172, 54, 13, tower); }
 // ─── Which one is yours ───
 // Cities first. The last number is how many miles around the city still count.
 const CITIES = [
-  ["hudson",40.8,-73.97,45], ["boston",42.36,-71.06,30], ["philadelphia",39.95,-75.16,35], ["washington",38.9,-77.04,35], ["pittsburgh",40.44,-80,40], ["atlanta",33.75,-84.39,45],
+  ["newyork",40.8,-73.97,45], ["boston",42.36,-71.06,30], ["philadelphia",39.95,-75.16,35], ["washington",38.9,-77.04,35], ["pittsburgh",40.44,-80,40], ["atlanta",33.75,-84.39,45],
   ["miami",25.79,-80.17,45], ["rocket",28.45,-81,55], ["rocket",29.65,-95.25,55], ["rocket",34.73,-86.59,40], ["nashville",36.16,-86.78,40], ["steamboat",35.14,-90.05,45], ["neworleans",29.95,-90.07,60],
   ["chicago",41.88,-87.63,50], ["detroit",42.33,-83.05,40], ["minneapolis",44.97,-93.26,40], ["stlouis",38.63,-90.2,45], ["dallas",32.78,-96.8,50], ["austin",30.27,-97.74,35], ["alamo",29.43,-98.49,40],
   ["vegas",36.13,-115.16,40], ["losangeles",34.05,-118.25,60], ["palms",32.75,-117.15,50], ["palms",34.42,-119.7,40], ["goldengate",37.79,-122.42,60], ["halfdome",37.75,-119.55,110], ["seattle",47.61,-122.33,40],
@@ -180,5 +188,6 @@ export function sceneFor(loc) {
 
 export const Landmark = ({ scene, y }) => <g className={"landmark" + (SCENES[scene].red ? " red" : SCENES[scene].gold ? " gold" : "")} transform={`translate(0 ${y}) scale(1 .95)`} dangerouslySetInnerHTML={{ __html:SCENES[scene].art }} />;
 export const hasDrawing = scene => !!SCENES[scene];
+export const middle = scene => SCENES[scene]?.mid; // where the low sun and the moon go, when it isn't the usual spot
 export const onLand = scene => !!SCENES[scene]?.land;
 export const allScenes = Object.keys(SCENES);

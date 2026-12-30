@@ -113,7 +113,11 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 footer { color:#fff; padding:22px 16px 0; text-align:center } footer details { margin-top:4px } summary { cursor:pointer; min-height:44px; line-height:44px; font-weight:700; list-style:none; text-decoration:underline; text-underline-offset:3px } summary::-webkit-details-marker { display:none } footer details p { text-align:left; margin-bottom:12px } footer a { color:inherit; text-underline-offset:3px }
 
 /* First visit */
-.welcome .no { height:170px } .ask { padding:0 18px 18px; text-align:center } .ask small { display:block; color:#4b5573 } .ask .note { margin-bottom:12px } .inside p b { display:block; font-size:21px; font-weight:800 } .inside p { margin-top:12px }
+.welcome .no { height:170px } .ask { padding:0 18px 18px; text-align:center } .ask small { display:block; color:#4b5573 } .ask small a { color:inherit } .ask .note { margin-bottom:12px } .inside p b { display:block; font-size:21px; font-weight:800 } .inside p { margin-top:12px }
+.find { margin-top:16px; text-align:left } .find label { display:block; margin-bottom:6px; font-weight:700 } .find > div:first-of-type { display:flex; gap:8px }
+.find input { flex:1; min-width:0; height:50px; padding:0 14px; border:2px solid #0f1a3a; border-radius:10px; background:#fff; color:#0f1a3a; font:inherit; font-size:20px } .find input::placeholder { color:#5d6684; opacity:1 }
+.find div > button { min-width:74px; padding:0 14px; border-radius:10px; background:#0f1a3a; color:#fff; font-size:20px; font-weight:800 } .find div > button:disabled { opacity:.75 }
+.find p { margin-top:8px; font-weight:700; line-height:1.2 } .find ul { list-style:none; margin:10px 0 0; padding:0 } .find li + li { border-top:1px solid #0f1a3a2e } .find li button { display:block; width:100%; min-height:52px; padding:7px 2px; text-align:left; line-height:1.15; color:#4b5573 } .find li b { display:block; font-size:20px; color:#0f1a3a }
 
 /* Settings */
 .sheet { position:fixed; inset:0; z-index:20; display:flex; align-items:flex-end; justify-content:center } .shade { position:absolute; inset:0; background:#070b28a6; animation:fade .2s }

@@ -120,6 +120,11 @@ export default function App() {
     setLocation(place); write(localStorage, "wsr_loc", place);
     loadWeather(place, key);
   }, [loadWeather, key]);
+  const choose = useCallback(({ lat, lon, name, region, country }) => {
+    const place = { lat, lon, name, region, country };
+    setLocation(place); write(localStorage, "wsr_loc", place); scrollTo(0, 0);
+    loadWeather(place, key);
+  }, [loadWeather, key]);
   const skip = useCallback(() => { setLocation(DEFAULT_LOC); loadWeather(DEFAULT_LOC, key); }, [loadWeather, key]);
   const move = useCallback(() => {
     try { localStorage.removeItem("wsr_loc"); } catch {}
@@ -135,7 +140,7 @@ export default function App() {
   }, [phase]);
 
   let page;
-  if (phase === "location") page = <Welcome onGrant={grant} onSkip={skip} />;
+  if (phase === "location") page = <Welcome onGrant={grant} onPlace={choose} onSkip={skip} />;
   else if (phase === "error") page = (
     <main><header><Logo /></header>
       <section className="card message"><h2>Couldn't load the forecast</h2><p>{loadError}</p>

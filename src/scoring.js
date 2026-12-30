@@ -164,6 +164,12 @@ export function pickWindow(hourList, { now = null, sunTimes = null, daylightOnly
   return { hours, windows, top, best: top && top.score >= MIN_WORTH_RUNNING ? top : null };
 }
 
-// The three best single hours, for the medals on the chart. A tie goes to the hour inside the best window, then the earlier one.
-export const inWindow = (h, best) => !!best && Math.min(h.hr + 1, best.end) - Math.max(h.hr, best.start) >= 0.5; // at least half the hour
-export const topHours = (hours, best) => best ? [...hours].sort((a, b) => b.score - a.score || inWindow(b, best) - inWindow(a, best) || a.hr - b.hr).slice(0, 3).map(h => h.hr) : [];
+// The two hours to group on the chart: the pair the best window covers most. It returns the first one.
+// A window like 2:30 to 4:30 covers 2 and 3 as much as 3 and 4, so then the pair with the higher scores wins.
+export function pairFor(hours, best) {
+  if (!best) return null;
+  const at = new Map(hours.map(h => [h.hr, h.score])), low = Math.floor(best.start), late = best.start - low;
+  const sum = hr => at.has(hr) && at.has(hr + 1) ? at.get(hr) + at.get(hr + 1) : -1;
+  const [first, other] = late > 0.5 || (late === 0.5 && sum(low + 1) > sum(low)) ? [low + 1, low] : [low, low + 1];
+  return sum(first) >= 0 ? first : sum(other) >= 0 ? other : null;
+}

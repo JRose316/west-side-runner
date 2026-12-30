@@ -82,17 +82,19 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 /* Hour bars */
 .hours { padding-top:28px; color:#fff } .hours h2 { padding:0 16px 10px; text-shadow:0 1px 8px #1b205c66 }
 .chart, .parts { display:grid; grid-template-columns:repeat(var(--n),minmax(0,64px)); justify-content:center; padding:0 10px }
-.chart { height:220px; --box:#ffffffd9; --d:min(28px,calc((min(100vw,440px) - 20px)/var(--n) - 1px)) } [data-theme=dark] .chart { --box:#ffffffb3 }
+.chart { height:236px; --box:#ffffffd9 } [data-theme=dark] .chart { --box:#ffffffb3 }
 .chart button { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:stretch; margin-right:-2px; text-align:center; text-shadow:0 1px 4px #0b1f4a8c }
 .chart em { font:400 16px/1.25 Anton,Impact,sans-serif; margin-bottom:2px } .chart i { position:relative; display:grid; justify-items:center; align-content:start; padding-top:4px; color:var(--volt); border:2px solid var(--box); background-clip:padding-box!important }
 .many .full { font-size:13px!important; line-height:20px; letter-spacing:-.03em; margin-inline:-4px }
 .chart b { font-size:20px; font-style:italic; font-weight:800; line-height:25px; letter-spacing:-.02em; margin:4px 2px 0; border-radius:5px }
-.chart .best em { font-size:18px } .chart .best b { background:var(--volt); color:#0f1a3a; text-shadow:none } .chart .open b { background:#fff; color:#0f1a3a; text-shadow:none }
-.many .i { width:13px } .many em { font-size:15px } .many .best em { font-size:16px } .many b { font-size:18px }
-.medal { position:absolute; z-index:1; left:50%; top:calc(var(--d)/-2 - 1px); width:var(--d); height:var(--d); transform:translateX(-50%); filter:drop-shadow(0 1px 1.500px #0009) } .medal text { font:900 23px "Barlow Condensed",sans-serif; text-shadow:none }
-.chart .won em { margin-bottom:calc(var(--d)/2 + 1px) } .chart .won i { padding-top:calc(var(--d)/2 + 2px) }
+.chart .open b { background:#fff; color:#0f1a3a; text-shadow:none }
+.many .i { width:13px } .many em { font-size:15px } .many b { font-size:18px }
+.chart { position:relative; --w:min(64px,calc((min(100vw,440px) - 20px)/var(--n))) } .chart .best b { background:var(--volt); color:#0f1a3a; text-shadow:none } .chart .open b { background:#fff!important }
+.pair { position:absolute; inset:0 calc((100% - var(--n)*var(--w))/2); pointer-events:none }
+.spot button:not(.best,.open) i { filter:brightness(.72) saturate(.75); opacity:.7 } .spot button:not(.best,.open) :is(em,b) { opacity:.72 } .spot .best i { border-color:var(--volt); z-index:1 }
+.pair span { position:absolute; left:clamp(var(--half),calc((var(--at) + 1)*var(--w)),calc(100% - var(--half))); bottom:calc(var(--peak) + 51px); transform:translateX(-50%); white-space:nowrap; background:var(--volt); color:#0f1a3a; font-size:16px; font-weight:800; line-height:22px; padding:0 9px; border-radius:7px }
 .parts { padding-top:6px; font-size:17px; font-weight:600; text-align:center; text-shadow:0 1px 6px #1b205c66 } .parts span { min-height:21px }
-@media (max-width:350px) { .many em, .many .best em { font-size:13px } .many b { font-size:15px } .many .i { width:10px } }
+@media (max-width:350px) { .many em { font-size:13px } .many b { font-size:15px } .many .i { width:10px } }
 .hours .details { margin:10px 16px 0; border-radius:12px; box-shadow:var(--edge) }
 .details { background:var(--card); color:var(--ink); padding:12px 16px 14px } .details p { display:flex; flex-wrap:wrap; gap:0 12px; font-size:20px } .details p b { width:auto; font-size:22px; font-style:normal } .bad { color:var(--bad); font-weight:700 }
 .details dl { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 8px; margin-top:8px } .details dt { font-size:16px; color:var(--soft) } .details dd { font-size:21px; font-weight:800; line-height:1.1; margin:0 } .details .rating { font-size:16px; font-weight:700; color:var(--great) } .details .rating.fair { color:var(--fair) } .details .rating.bad { color:var(--bad) }

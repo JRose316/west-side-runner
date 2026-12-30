@@ -21,6 +21,8 @@ export function clockParts(hour) {
   return { time:`${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}`, half:h < 12 ? "AM" : "PM" };
 }
 export const clockText = hour => { const { time, half } = clockParts(hour); return `${time} ${half}`; };
+// "2:30 to 4:30 PM", or "11 AM to 1 PM" when it crosses noon
+export const windowText = (start, end) => { const a = clockParts(start), b = clockParts(end); return `${a.time}${a.half === b.half ? "" : " " + a.half} to ${b.time} ${b.half}`; };
 
 function fmt15(decHr){
   const h=Math.floor(decHr),m=Math.round((decHr-h)*60);

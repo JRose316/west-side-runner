@@ -69,9 +69,12 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .score p { font-size:18px; line-height:1.15; color:#4b5573 } .score p b { display:block; font-size:22px; font-weight:700; color:#0f1a3a }
 .tags { display:grid; grid-template-columns:repeat(5,1fr); border-top:2px dashed #98a0b5; text-align:center }
 .tags div { display:grid; justify-items:center; padding:10px 0 11px; line-height:1.1 } .tags div + div { border-left:2px dashed #98a0b5 }
+.tags .icons { display:flex; align-items:center; gap:5px } .arrow { width:19px; height:19px; fill:#0f1a3a }
+.blows > div { grid-row:1/3; align-content:start } .blows > div:nth-child(3), .blows > div:nth-child(4) { grid-row:1; padding-bottom:0 } .blows > p { grid-area:2/3/3/5; border-left:2px dashed #98a0b5; padding:3px 0 10px; font-size:16px; font-weight:700; line-height:1.1; white-space:nowrap }
+.blows > div:nth-child(5) { grid-column:5 }
 .tags b { font-size:20px; font-weight:800; margin-top:4px; white-space:nowrap; letter-spacing:-.01em } .tags span { font-size:15px; font-weight:600; color:#4b5573; white-space:nowrap }
 .tags .i { color:var(--icon) } .tags .fair { color:#b56a00 } .tags .bad { color:#c62f2f }
-@media (max-width:350px) { .score { gap:10px } .badge { padding:3px 9px; gap:6px } .badge b { font-size:30px } .badge span { font-size:18px } .score p { font-size:15px } .score p b { font-size:19px } .tags b { font-size:17px } .tags span { font-size:13px } }
+@media (max-width:350px) { .score { gap:10px } .badge { padding:3px 9px; gap:6px } .badge b { font-size:30px } .badge span { font-size:18px } .score p { font-size:15px } .score p b { font-size:19px } .tags b { font-size:17px } .tags span { font-size:13px } .tags .icons { gap:3px } .tags .arrow { width:16px } .blows > p { font-size:14px } }
 .rest { padding:0 18px 20px; text-align:center; font-size:20px } .rest p + p { margin-top:6px; color:#4b5573 } .rest .main { margin-top:14px }
 .waiting { height:478px; overflow:hidden } .waiting .art { background:linear-gradient(#2b2a6b,#8a3f86 45%,#ee6a6c 78%,#ffb45e) } .waiting p { font-size:26px; font-weight:800; text-align:center; padding-top:120px }
 .waiting::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,#0000 35%,#ffffff8c 50%,#0000 65%) 200% 0/300% 100%; animation:shine 1.4s linear infinite } @keyframes shine { to { background-position:-100% 0 } }

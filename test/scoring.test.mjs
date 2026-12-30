@@ -1,4 +1,5 @@
 import test from "node:test";
+import { compassWord, getDirection } from "../src/run.js";
 import assert from "node:assert/strict";
 import { WEIGHTS, scoreConditions, pickWindow } from "../src/scoring.js";
 import { feelsLike, hoursFromTomorrowIo, hoursFromOpenMeteo } from "../src/forecast.js";
@@ -97,4 +98,11 @@ test("Open-Meteo rain is read from the hour it falls in", () => {
   const n = 4, fill = v => Array(n).fill(v);
   const hours = hoursFromOpenMeteo({ hourly:{ time:["2027-01-05T13:00","2027-01-05T14:00","2027-01-05T15:00","2027-01-05T16:00"], temperature_2m:fill(50), apparent_temperature:fill(46), dew_point_2m:fill(30), wind_speed_10m:fill(5), wind_gusts_10m:fill(9), wind_direction_10m:fill(200), uv_index:fill(1), precipitation_probability:[0,0,80,0], precipitation:[0,0,.05,0], weather_code:[1,1,61,1] } });
   assert.deepEqual(hours.map(h => [h.hr, h.p]), [[13,0],[14,80],[15,0]]); // the 3pm entry covers 2 to 3pm
+});
+
+test("a forecast with no wind direction gives none, not north", () => {
+  assert.equal(pickWindow(day(() => ({ wd:null }))).best.wd, null);
+  assert.equal(getDirection(null, 12).headline, "Start into the wind");
+  assert.equal(getDirection(270, 12).headline, "Head west first");
+  assert.equal(compassWord(303), "northwest");
 });

@@ -5,7 +5,7 @@ import { skyAt } from "./sky.js";
 import { sunTimes } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
 import { kept, updateIfNew } from "./update.js";
-import { airWord, clockText, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
+import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
 import { Logo, Track } from "./ui/art.jsx";
 import { Bib, BigNumber, WindowNumber } from "./ui/bib.jsx";
 import { Clothes } from "./ui/kit.jsx";
@@ -171,6 +171,9 @@ export default function App() {
   );
 }
 
+/* Points the way the air is moving. Forecasts give the direction the wind comes from, so it's turned around */
+const WindArrow = ({ from }) => <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 20.500 13H15v9.500H9V13H3.500Z" transform={`rotate(${from + 180} 12 12)`} /></svg>;
+
 // ─── One day: Today or Tomorrow ────────────────────────────────────────────────
 function Day({ view, weather, location, settings, onTomorrow }) {
   const day = weather[view], sun = day.sunTimes, unit = settings.tempUnit || "F";
@@ -204,6 +207,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
   const pace = `${Math.floor(settings.pace / 60)}:${String(settings.pace % 60).padStart(2, "0")}`;
   const mph = v => v == null ? "–" : `${v} mph`;
   const dir = getDirection(best.wd, best.w), outfit = getOutfit(best);
+  const blows = Number.isFinite(best.wd) && best.w > 0; // the forecast has one direction, shared by the wind and its gusts
   const tags = [
     ["temp", "Feels like", degrees(best.feels, unit), best.bd.temperature],
     [best.snow ? "snow" : "rain", best.snow ? "Snow" : "Rain", `${best.p}%`, best.bd.precipitation],
@@ -217,7 +221,10 @@ function Day({ view, weather, location, settings, onTomorrow }) {
       <WindowNumber start={best.start} end={best.end} />
       <div className="score"><div className={"badge " + quality(best.score)}><b>{best.score}</b><span>{scoreWord(best.score)}</span></div>
         <p><b>Back by {clockText(back)}</b>{settings.distance} {settings.distance === 1 ? "mile" : "miles"} at {pace} per mile</p></div>
-      <div className="tags">{tags.map(([icon, name, value, s]) => <div key={name}><Icon n={icon} className={quality(s)} /><b>{value}</b><span>{name}</span></div>)}</div>
+      <div className={"tags" + (blows ? " blows" : "")}>
+        {tags.map(([icon, name, value, s]) => <div key={name}><span className="icons"><Icon n={icon} className={quality(s)} />{blows && (icon === "wind" || icon === "gust") && <WindArrow from={best.wd} />}</span><b>{value}</b><span>{name}</span></div>)}
+        {blows && <p>From the {compassWord(best.wd)}</p>}
+      </div>
     </Bib>
     <Hours hours={left} best={best} sun={sun} unit={unit} />
     <section className="card dir">

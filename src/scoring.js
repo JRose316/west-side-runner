@@ -88,6 +88,7 @@ function averageDirection(items) { // compass degrees wrap around, so 350° and 
     const a = wd * Math.PI / 180, strength = Math.max(w, 0.1);
     x += Math.cos(a) * strength; y += Math.sin(a) * strength;
   }
+  if (!items.some(i => Number.isFinite(i.wd))) return null; // no direction in the forecast: say nothing instead of "north"
   return Math.round(Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
 

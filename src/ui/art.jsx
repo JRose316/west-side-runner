@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import { Landmark, hasDrawing, onLand } from "../landmarks.jsx";
+import { Landmark, hasDrawing, middle, onLand } from "../landmarks.jsx";
 
 // The same "random" numbers every time, so the stars and ripples don't jump around
 const dice = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -9,7 +9,7 @@ const W = 361, H = 138, DECK = 112, S = 0.62; // the picture's size, the height 
 export function SkyArt({ sky, scene, wet }) {
   const bridge = scene === "hudson", drawn = hasDrawing(scene), land = onLand(scene);
   const id = useId().replace(/:/g, "");
-  const cx = W / 2, shore = DECK + 7.5, ink = sky.dark ? "#0c0d2e" : "#3f3166", hill = sky.dark ? "#1b1b4a" : "#6d6396";
+  const own = middle(scene), cx = own ?? W / 2, shore = DECK + 7.5, ink = sky.dark ? "#0c0d2e" : "#3f3166", hill = sky.dark ? "#1b1b4a" : "#6d6396";
   const extras = useMemo(() => {
     const r = dice(11);
     return {
@@ -18,9 +18,9 @@ export function SkyArt({ sky, scene, wet }) {
       ripples:Array.from({ length:12 }, () => { const q = r(), w = 5 + r() * 16 * (1 + q); return [cx + (r() - 0.5) * (22 + q * 44) - w / 2, shore + 2 + q * (H - shore - 5), w, 0.4 + r() * 0.5]; }),
       drops:Array.from({ length:40 }, () => [r() * W, r() * H, 0.3 + r() * 0.5]),
     };
-  }, []);
-  // Low sun sits between the towers. Higher up it moves aside, so it never hides behind the words.
-  const high = sky.isDay && sky.height > 0.42, sunX = high ? cx + 118 : cx, sunY = high ? 78 : DECK - 1 - Math.max(-0.1, sky.height) * 40;
+  }, [cx]);
+  // Low sun sits between the towers. Higher up it moves aside, so it never hides behind the words. In New York it stays between the towers.
+  const high = sky.isDay && sky.height > 0.42, sunX = high && !own ? cx + 118 : cx, sunY = high ? 78 : DECK - 1 - Math.max(-0.1, sky.height) * 40;
   return (
     <svg className="sky" style={{ "--ink":ink, "--far":hill, "--glow":sky.dark ? "#ffd27a" : sky.sky[2] }} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
@@ -30,8 +30,8 @@ export function SkyArt({ sky, scene, wet }) {
       </defs>
       <rect width={W} height={shore} fill={`url(#${id}s)`} />
       {sky.dark && !wet && extras.stars.map(([x, y, r, o], i) => <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity={o} />)}
-      {sky.isDay && <g opacity={wet ? 0.35 : 1}><circle cx={sunX} cy={sunY} r={high ? 46 : 78} fill={`url(#${id}g)`} /><circle cx={sunX} cy={sunY} r={high ? 13 : 18} fill="#fff6d6" /></g>}
-      {sky.dark && !wet && <path d={`M${(drawn ? 308 : cx) + 6} 72a14 14 0 1 0 9 22 12 12 0 0 1-9-22Z`} fill="#fff6d6" />}
+      {sky.isDay && <g opacity={wet ? 0.35 : 1}><circle cx={sunX} cy={sunY} r={high ? (own ? 34 : 46) : 78} fill={`url(#${id}g)`} /><circle cx={sunX} cy={sunY} r={high ? 13 : 18} fill="#fff6d6" /></g>}
+      {sky.dark && !wet && <path d={`M${(drawn && !own ? 308 : cx) + 6} 72a14 14 0 1 0 9 22 12 12 0 0 1-9-22Z`} fill="#fff6d6" />}
       {!drawn && <path d={bridge ? `M0 ${shore}V${DECK + 1}q70-5 144 1t126-3 91 1V${shore}Z` : `M0 ${shore}V96q46-16 96 0t92 2 92-12 81 6V${shore}Z`} fill={hill} />}
       {bridge && <Bridge cx={cx} y={DECK} s={S} ink={ink} />}
       {drawn && <Landmark scene={scene} y={shore} />}

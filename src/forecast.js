@@ -1,6 +1,7 @@
 // Gets the forecast and turns it into one simple list of hours for scoring.
-// Main source: Tomorrow.io. If it can't answer (for example the free plan's 25 requests
-// an hour are used up), the real forecast from Open-Meteo is used instead.
+// Main source: Open-Meteo. Its free limit (10,000 requests a day) is counted by internet connection,
+// so visitors don't use up each other's share. If it can't answer, Tomorrow.io is asked instead.
+// Tomorrow.io allows only 25 requests an hour for all visitors together, so it is never asked first.
 
 import { sunTimes } from "./sun.js";
 
@@ -44,11 +45,12 @@ export function hoursFromTomorrowIo(data, air = new Map()) {
 // ─── Open-Meteo ────────────────────────────────────────────────────────────────
 // Its rain, gusts, UV and weather code describe the hour BEFORE the time shown,
 // so the 3pm entry holds what falls from 2 to 3pm. Those are read from the next entry.
+// Times are asked for as unix time (seconds), which stays right when the clocks change overnight.
 export function hoursFromOpenMeteo(data, air = new Map()) {
   const H = data?.hourly;
   if (!Array.isArray(H?.time) || !H.temperature_2m) throw new Error("Unexpected shape");
   return H.time.map((time, i) => {
-    const date = new Date(time), next = i + 1, code = H.weather_code?.[next];
+    const date = new Date(time * 1000), next = i + 1, code = H.weather_code?.[next];
     return {
       date, hr:date.getHours(), t:num(H.temperature_2m[i]), feels:feelsLike(H.temperature_2m[i], H.wind_speed_10m?.[i], H.apparent_temperature?.[i]),
       dew:num(H.dew_point_2m?.[i]), h:num(H.relative_humidity_2m?.[i]), p:num(H.precipitation_probability?.[next]),
@@ -63,37 +65,39 @@ export function hoursFromOpenMeteo(data, air = new Map()) {
 
 export function airByHour(data) {
   const map = new Map();
-  data?.hourly?.time?.forEach((time, i) => { const v = num(data.hourly.us_aqi?.[i]); if (v !== null) map.set(hourKey(new Date(time)), v); });
+  data?.hourly?.time?.forEach((time, i) => { const v = num(data.hourly.us_aqi?.[i]); if (v !== null) map.set(hourKey(new Date(time * 1000)), v); });
   return map;
 }
 
 // ─── Fetch everything ──────────────────────────────────────────────────────────
-async function getJson(url) {
-  const res = await fetch(url, { signal:AbortSignal.timeout(12000) });
+async function getJson(url, seconds) {
+  const res = await fetch(url, { signal:AbortSignal.timeout(seconds * 1000) });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(body?.message || body?.reason || `Error ${res.status}`), { status:res.status });
   return body;
 }
 
+const filled = hours => { if (!hours.length) throw new Error("Empty forecast"); return hours; };
+
 export async function fetchLiveWeather(lat, lon, apiKey) {
   const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const place = `latitude=${lat}&longitude=${lon}&timezone=${tz}`;
-  const [main, airRes, meteo] = await Promise.allSettled([
-    getJson(`https://api.tomorrow.io/v4/weather/forecast?location=${lat},${lon}&timesteps=1h&units=imperial&apikey=${apiKey}`),
-    getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?${place}&hourly=us_aqi&forecast_days=2`),
-    getJson(`https://api.open-meteo.com/v1/forecast?${place}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=2`),
-  ]);
-  const air = airByHour(airRes.value);
-  let all, source = "Tomorrow.io";
+  // 3 days, because tomorrow's last hour needs the entry after it
+  const place = `latitude=${lat}&longitude=${lon}&timezone=${tz}&timeformat=unixtime&forecast_days=3`;
+  // Both are asked at once. A forecast without air quality is still a good forecast, so that one may fail.
+  const airAnswer = getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?${place}&hourly=us_aqi`, 8).then(airByHour).catch(() => new Map());
+  let all, source;
   try {
-    if (main.status === "rejected") throw main.reason;
-    all = hoursFromTomorrowIo(main.value, air);
-    if (!all.length) throw new Error("Empty forecast");
-  } catch (err) {
-    if (meteo.status === "rejected") throw err;
-    all = hoursFromOpenMeteo(meteo.value, air);
-    if (!all.length) throw err;
-    source = "Open-Meteo";
+    const data = await getJson(`https://api.open-meteo.com/v1/forecast?${place}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`, 8);
+    all = filled(hoursFromOpenMeteo(data, await airAnswer)); source = "Open-Meteo";
+  } catch (mainError) {
+    try {
+      const data = await getJson(`https://api.tomorrow.io/v4/weather/forecast?location=${lat},${lon}&timesteps=1h&units=imperial&apikey=${apiKey}`, 12);
+      all = filled(hoursFromTomorrowIo(data, await airAnswer)); source = "Tomorrow.io";
+    } catch (backupError) {
+      // refused: a service answered "no" (a limit or the key), so it isn't the visitor's connection
+      const refused = [mainError, backupError].some(e => [401, 403, 429].includes(e.status));
+      throw Object.assign(new Error("No forecast from either service"), { refused, cause:[mainError, backupError] });
+    }
   }
 
   const now = new Date(), tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);

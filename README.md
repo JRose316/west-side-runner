@@ -5,6 +5,13 @@ Optimized for 96th St — scores 5am–11pm on rain, wind and gusts, feels-like
 temperature, dew point, air quality and UV. Recommends the best 2-hour window, which direction to
 start, and what to wear.
 
+## Weather data
+
+- Forecast: [Open-Meteo](https://open-meteo.com/), asked from each visitor's own browser. No key needed.
+  Its free plan is for apps without ads or subscriptions, and the page must credit it.
+- Backup: Tomorrow.io, asked only when Open-Meteo can't answer (25 requests an hour for all visitors together).
+- Air quality: CAMS ENSEMBLE, through Open-Meteo.
+
 ## Local development
 
 ```bash

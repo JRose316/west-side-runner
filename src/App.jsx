@@ -17,7 +17,7 @@ import { Icon, WindArrow } from "./ui/icons.jsx";
 import { Intro, wantsIntro } from "./ui/intro.jsx";
 import { MapSheet, Strip } from "./ui/strip.jsx";
 import { Settings, TRACKS } from "./ui/settings.jsx";
-import { Welcome } from "./ui/welcome.jsx";
+import { ChangePlace, Welcome } from "./ui/welcome.jsx";
 
 const DEFAULT_LOC = { lat:40.794, lon:-73.9916, tz:"America/New_York", name:"Upper West Side, NYC" };
 const DEFAULT_SETTINGS = { distance:5.0, pace:540, apiKey:"ENu4XXZ57XWQUSkwSQ1iYw7waGmDXhWV", daylightOnly:false, tempUnit:"F", theme:"auto", track:"sunset" };
@@ -36,6 +36,7 @@ export default function App() {
   const [view, setView] = useState(kept?.view === "tomorrow" ? "tomorrow" : "today");
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
+  const [showPlaces, setShowPlaces] = useState(false); // the pop-up from tapping the place name
   const [loadError, setLoadError] = useState("");
   const [showInstall, setShowInstall] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -71,10 +72,13 @@ export default function App() {
     if (!stay.current) setView(isTodayOver(forecast, daylight.current) ? "tomorrow" : "today");
     stay.current = false;
   }, []);
+  const turn = useRef(0); // goes up with each change of place, so a slow answer for the last place is dropped
   const loadWeather = useCallback(async (loc, apiKey) => {
+    const mine = ++turn.current;
     setPhase("loading"); setLoadError("");
     try {
       const live = await fetchLiveWeather(loc, apiKey);
+      if (mine !== turn.current) return;
       open(live);
       // Remember the place's time zone, for when a forecast can't be loaded
       const saved = read(localStorage, "wsr_loc");
@@ -84,6 +88,7 @@ export default function App() {
       }
     }
     catch (err) {
+      if (mine !== turn.current) return;
       if (err.refused) { setLoadError("The weather services aren't answering right now. Try again in a few minutes."); setPhase("error"); return; }
       open(seasonal(loc));
     }
@@ -115,7 +120,8 @@ export default function App() {
       if (weather.today.label !== dayLabel(dayAt(new Date(), tz))) { loadWeather(location, key); return; }
       if (Date.now() - (weather.fetchedAt || 0) < 30 * 60000 || Date.now() - lastTry.current < 5 * 60000) return;
       lastTry.current = Date.now();
-      fetchLiveWeather(location, key).then(setWeather).catch(() => {});
+      const mine = turn.current;
+      fetchLiveWeather(location, key).then(w => { if (mine === turn.current) setWeather(w); }).catch(() => {});
     };
     const timer = setInterval(check, 60000);
     const back = () => {
@@ -126,8 +132,8 @@ export default function App() {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   }, [phase, weather, location, tz, key, loadWeather]);
 
-  // Coming back to the app: load the newest version if there is one, but not while Settings or a route is open
-  const now = useRef(); now.current = { view, busy:showSettings || !!sheet || !!route };
+  // Coming back to the app: load the newest version if there is one, but not while a pop-up or a route is open
+  const now = useRef(); now.current = { view, busy:showSettings || showPlaces || !!sheet || !!route };
   const update = useCallback(() => { if (!now.current.busy) updateIfNew({ view:now.current.view }, () => !now.current.busy); }, []);
   useEffect(() => {
     const back = () => { if (document.visibilityState === "visible") update(); };
@@ -136,12 +142,12 @@ export default function App() {
   }, [update]);
 
   const refresh = useCallback(() => {
-    const at = location || DEFAULT_LOC;
+    const at = location || DEFAULT_LOC, mine = turn.current;
     update();
     setRefreshing(true);
-    fetchLiveWeather(at, key).then(setWeather).catch(() => {}).finally(() => setRefreshing(false));
+    fetchLiveWeather(at, key).then(w => { if (mine === turn.current) setWeather(w); }).catch(() => {}).finally(() => setRefreshing(false));
   }, [location, key, update]);
-  const pull = usePull(phase === "ready" && !refreshing && !showSettings && !sheet, refresh);
+  const pull = usePull(phase === "ready" && !refreshing && !showSettings && !showPlaces && !sheet, refresh);
 
   // ─── Route ───
   const getKit = useCallback(() => loadRoutes().then(k => setKit(k), () => setKitFailed(true)), []);
@@ -157,18 +163,21 @@ export default function App() {
 
   // ─── Place ───
   const grant = useCallback(async (lat, lon) => {
-    setPhase("loading"); setRoute(null);
+    const mine = ++turn.current;
+    setShowPlaces(false); setPhase("loading"); setRoute(null); setLocation(null); scrollTo(0, 0);
     const place = { lat, lon, ...(await getLocationName(lat, lon)) };
+    if (mine !== turn.current) return;
     setLocation(place); write(localStorage, "wsr_loc", place);
     loadWeather(place, key);
   }, [loadWeather, key]);
   const choose = useCallback(({ lat, lon, name, region, country }) => {
     const place = { lat, lon, name, region, country };
-    setLocation(place); setRoute(null); write(localStorage, "wsr_loc", place); scrollTo(0, 0);
+    setShowPlaces(false); setLocation(place); setRoute(null); write(localStorage, "wsr_loc", place); scrollTo(0, 0);
     loadWeather(place, key);
   }, [loadWeather, key]);
   const skip = useCallback(() => { setLocation(DEFAULT_LOC); loadWeather(DEFAULT_LOC, key); }, [loadWeather, key]);
   const move = useCallback(() => {
+    turn.current++;
     try { localStorage.removeItem("wsr_loc"); } catch {}
     setShowSettings(false); setRoute(null); setLocation(null); setWeather(null); setPhase("location"); scrollTo(0, 0);
   }, []);
@@ -195,7 +204,7 @@ export default function App() {
   else page = (
     <main style={{ transform:pull.distance || refreshing ? `translateY(${refreshing ? 54 : Math.min(pull.distance * 0.5, 60)}px)` : undefined, transition:pull.distance ? "none" : undefined }}>
       <header>
-        <div><Logo /><p>{location?.name || "Finding you"}{weather && phase === "ready" && <span className={weather.isLive ? "live" : "guess"}>{weather.isLive ? "Live" : "Estimate, not live"}</span>}{weather && phase === "ready" && !sameClock(tz) && <span className="there">{clockText(timeAt(new Date(), tz))} there now</span>}</p></div>
+        <div><Logo /><p><button className="place" aria-haspopup="dialog" onClick={() => setShowPlaces(true)}>{location?.name || "Finding you"}<Icon n="down" s={15} /></button>{weather && phase === "ready" && <span className={weather.isLive ? "live" : "guess"}>{weather.isLive ? "Live" : "Estimate, not live"}</span>}{weather && phase === "ready" && !sameClock(tz) && <span className="there">{clockText(timeAt(new Date(), tz))} there now</span>}</p></div>
         <button className="gear" aria-label="Settings" onClick={() => setShowSettings(true)}><Icon n="sliders" s={26} /></button>
       </header>
       <div className="days" data-at={view}>
@@ -218,6 +227,7 @@ export default function App() {
       {thinking !== null && kit && <kit.Thinking scene={sceneFor(location || DEFAULT_LOC)} name={thinking || (route ? route.name : "Your route")} ready={!!route && !sheet && !!(routeWeather || routeProblem)} onDone={() => setThinking(null)} />}
       {showInstall && !intro && !sheet && <Install onDismiss={() => { setShowInstall(false); write(sessionStorage, "pwa_dismissed", 1); }} />}
       {showSettings && <Settings settings={settings} place={location?.name || "New York City"} onSave={save} onClose={() => setShowSettings(false)} onMove={move} />}
+      {showPlaces && <ChangePlace onGrant={grant} onPlace={choose} onClose={() => setShowPlaces(false)} />}
       {intro && <Intro onDone={() => setIntro(false)} />}
     </>
   );

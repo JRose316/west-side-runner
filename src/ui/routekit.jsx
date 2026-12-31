@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clockText, compassWord, degrees, scoreWord } from "../run.js";
 import { DEAL_BREAKERS } from "../scoring.js";
 import { directionWords, isLoop, lengthOf, miles, pickRun, smooth, thereAndBack } from "../route.js";
-import { guessRoute, PATHS_BY } from "../paths.js";
+import { guessRoute, pathsBy } from "../paths.js";
 import { popularNear } from "../popular.js";
 import { findNearby } from "../nearby.js";
 import { keepRoute, pathOf, readRoutes, renameRoute, writeRoutes } from "../saved.js";
@@ -160,7 +160,7 @@ export function RouteDay({ route, view, weather, problem, location, settings, st
     {!open.popular && !open.near && <SavedRoute key={open.id} route={open} kept={mine.some(r => r.id === open.id)} onKeep={() => store(keepRoute(mine, { path:drawn, back, name:open.name }).list)} onRemove={() => store(mine.filter(r => r.id !== open.id))}
       onRename={name => { const list = renameRoute(mine, open.id, name); store(list); onRoute({ ...open, name:list.find(r => r.id === open.id).name }); }} />}
     <footer className="about"><p>{open.near ? "This place comes from map data, not from a list of where people run, so check that the way looks right to you. " : open.popular ? "" : "The route is a best guess from your drawing. "}The distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
-      <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href={PATHS_BY[1]}>{PATHS_BY[0]}</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>
+      <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href={pathsBy()[1]}>{pathsBy()[0]}</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>
     {end}
   </div>;
 }

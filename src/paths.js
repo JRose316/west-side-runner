@@ -1,31 +1,45 @@
 // Turns a rough drawing into the route it most likely means, for the route trial. The drawing is only a hint:
 // a wobble into the river lands back on the riverside path, and a rough box round a park becomes the streets around it.
-// It uses the free Valhalla server run for OpenStreetMap by FOSSGIS. That server is for trying things out, not for
-// a public app (one request a second, no promises), so a launch needs a paid-for or larger service such as Mapbox.
+// Paths come from Stadia Maps, which runs Valhalla. It knows our site by its address, so there's no key in the code: the
+// address has to be added at client.stadiamaps.com (localhost works without). Until it is, the trial page falls back to the
+// free Valhalla server run by FOSSGIS, a nonprofit. That one is for trying things out only (one request a second, no promises),
+// so the live site never uses it.
 
 import { lengthOf, miles, piecesOf } from "./route.js";
 
 import { decode } from "./line.js";
 export { decode, encode } from "./line.js";
-export const PATHS_BY = ["Valhalla and FOSSGIS", "https://valhalla.openstreetmap.de/"];
-const SERVER = "https://valhalla1.openstreetmap.de", MOST = 10; // places it takes in one request
+const STADIA = { by:["Stadia Maps", "https://stadiamaps.com/attribution/"], url:"https://api.stadiamaps.com/route/v1", gap:0 };
+const FREE = { by:["Valhalla and FOSSGIS", "https://valhalla.openstreetmap.de/"], url:"https://valhalla1.openstreetmap.de/route", gap:1100 };
+const LIVE = /(^|\.)temprunture\.com$/.test(globalThis.location?.hostname || "");
+let service = STADIA, last = 0;
+export const pathsBy = () => service.by; // who to credit
+const MOST = 10; // places in one request
 const METER = 1 / 1609.34;
-let last = 0;
 
-async function ask(what, body) {
-  const wait = last + 1100 - Date.now(); last = Math.max(Date.now(), last + 1100);
+async function ask(body) {
+  const from = service, wait = last + from.gap - Date.now(); last = Math.max(Date.now(), last + from.gap);
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  const res = await fetch(`${SERVER}/${what}`, { method:"POST", body:JSON.stringify(body), signal:AbortSignal.timeout(8000) });
-  const data = await res.json().catch(() => null);
+  let res, data;
+  try {
+    res = await fetch(from.url, { method:"POST", body:JSON.stringify(body), signal:AbortSignal.timeout(8000), ...(from === STADIA && { headers:{ "Content-Type":"application/json" } }) });
+    data = await res.json().catch(() => null);
+  } catch (err) { if (from === FREE || LIVE) throw err; }
+  if (from === STADIA && !LIVE && (!res || [401, 403, 429].includes(res.status) || res.status >= 500)) { service = FREE; return ask(body); } // not signed up yet, or no answer
   if (!res.ok || !data) throw new Error(data?.error || `Error ${res.status}`);
   return data;
 }
 const lineOf = data => data.trip.legs.flatMap((leg, i) => decode(leg.shape).slice(i ? 1 : 0));
 
-// Leave out the places with no street or path near them, such as out in a river (a ferry line there does not count). The ends always stay
+// Leave out the places with no street or path near them, such as out in a river (a ferry line there does not count). The ends always stay.
+// A plain route between them tells: each part of it starts at the path nearest to its place
 async function onLand(stops) {
-  const found = await ask("locate", { costing:"pedestrian", verbose:true, locations:stops.map(({ p }) => ({ lat:p[0], lon:p[1] })) });
-  return stops.filter(({ p, near }, i) => !i || i === stops.length - 1 || found[i]?.edges?.some(e => e.edge?.classification?.use !== "ferry" && miles(p, [e.correlated_lat, e.correlated_lon]) / METER < near));
+  const at = [], water = m => m?.type === 28 || m?.ferry;
+  for (let i = 0; i < stops.length - 1; i += MOST - 1) {
+    const { trip } = await ask({ costing:"pedestrian", directions_type:"maneuvers", costing_options:{ pedestrian:{ ignore_oneways:true } }, locations:stops.slice(i, i + MOST).map(({ p }) => ({ lat:p[0], lon:p[1], type:"break" })) });
+    trip.legs.forEach((leg, k) => { const line = decode(leg.shape); at[i + k] ??= !water(leg.maneuvers?.[0]) && line[0]; at[i + k + 1] = !water(leg.maneuvers?.at(-2)) && line.at(-1); });
+  }
+  return stops.filter(({ p, near }, i) => !i || i === stops.length - 1 || (at[i] && miles(p, at[i]) / METER < near));
 }
 
 // Out and straight back again along the same path, like a wrong turn into a side street
@@ -100,7 +114,7 @@ export async function guessRoute(lines, { home = null, joined = false, paths = 1
       let path = [], steps = [];
       for (let at = 0; at < stops.length - 1; at += MOST - 1) { // long routes take more than one request, each starting where the last one ended
         const some = stops.slice(at, at + MOST), end = i => !i || i === some.length - 1;
-        const data = await ask("route", { costing:"pedestrian", directions_type:"maneuvers",
+        const data = await ask({ costing:"pedestrian", directions_type:"maneuvers",
           // It counts turns as extra walking, so it stays on one street or path where it can. Runners can go either way on a one-way street
           costing_options:{ pedestrian:{ maneuver_penalty:60, walkway_factor:paths, alley_factor:5, driveway_factor:8, step_penalty:60, use_ferry:0, ignore_oneways:true } },
           locations:some.map(({ p, near }, i) => { const [lat, lon] = !i && path.length ? path.at(-1) : p; return { lat, lon, type:end(i) ? "break" : "via", radius:end(i) ? (home || path.length || (joined && !i) ? 0 : Math.round(near * 0.4)) : Math.round(near), rank_candidates:false }; }) }), found = lineOf(data);

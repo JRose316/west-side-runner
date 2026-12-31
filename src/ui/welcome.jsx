@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bib, BigNumber } from "./bib.jsx";
 import { Logo } from "./art.jsx";
 import { Icon } from "./icons.jsx";
+import { Sheet } from "./sheet.jsx";
 import { skyAt } from "../sky.js";
 import { findPlaces, locationHelp } from "../places.js";
 
@@ -46,32 +47,48 @@ function PlaceSearch({ onPick }) {
   );
 }
 
-/* The first visit: ask where you are */
-export function Welcome({ onGrant, onPlace, onSkip }) {
+/* Ask the phone where it is, or type a place. children: anything between the search and the small print */
+function PlacePicker({ button, onGrant, onPlace, children }) {
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(null);
-  const picked = useRef(false); // a typed place wins over a slow answer from the phone
+  const gone = useRef(false); // once a place is picked or this is closed, a slow answer from the phone doesn't count
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   const canAsk = !!navigator.geolocation;
   const ask = () => {
     setAsking(true); setHelp(null);
     navigator.geolocation.getCurrentPosition(
-      p => { if (!picked.current) onGrant(p.coords.latitude, p.coords.longitude); },
-      err => { setAsking(false); setHelp(locationHelp(err.code, navigator.userAgent, navigator.maxTouchPoints)); },
+      p => { if (!gone.current) onGrant(p.coords.latitude, p.coords.longitude); },
+      err => { if (gone.current) return; setAsking(false); setHelp(locationHelp(err.code, navigator.userAgent, navigator.maxTouchPoints)); },
       { timeout:12000, enableHighAccuracy:false },
     );
   };
-  const leave = go => { picked.current = true; go(); };
+  return (
+    <div className="ask">
+      {help && <p className="note" role="alert"><b>{help.title}</b> {help.steps}</p>}
+      {canAsk && <button className="main" onClick={ask} disabled={asking}><Icon n="pin" s={22} />{asking ? "Finding you" : button}</button>}
+      <PlaceSearch onPick={onPlace} />
+      {children}
+      <small>Your location is only used to get your local forecast. Place names © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</small>
+    </div>
+  );
+}
+
+/* Tapping the place's name. Nothing changes until a new place is picked */
+export const ChangePlace = ({ onGrant, onPlace, onClose }) => (
+  <Sheet title="Change location" high onClose={onClose}>
+    <PlacePicker button="Use my current location" onGrant={onGrant} onPlace={onPlace} />
+  </Sheet>
+);
+
+/* The first visit: ask where you are */
+export function Welcome({ onGrant, onPlace, onSkip }) {
   return (
     <main className="welcome">
       <header><Logo /></header>
       <Bib title="Know when to run" sub="The best 2 hours, every day" sky={SUNSET} scene="hudson">
         <BigNumber label="Ready">READY?</BigNumber>
-        <div className="ask">
-          {help && <p className="note" role="alert"><b>{help.title}</b> {help.steps}</p>}
-          {canAsk && <button className="main" onClick={ask} disabled={asking}><Icon n="pin" s={22} />{asking ? "Finding you" : "Get my run forecast"}</button>}
-          <PlaceSearch onPick={place => leave(() => onPlace(place))} />
-          <button className="link" onClick={() => leave(onSkip)}>Use New York City instead</button>
-          <small>Your location is only used to get your local forecast. Place names © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</small>
-        </div>
+        <PlacePicker button="Get my run forecast" onGrant={onGrant} onPlace={onPlace}>
+          <button className="link" onClick={onSkip}>Use New York City instead</button>
+        </PlacePicker>
       </Bib>
       <section className="card inside"><h2>What's inside</h2>{INSIDE.map(([a, b]) => <p key={a}><b>{a}</b>{b}</p>)}</section>
     </main>

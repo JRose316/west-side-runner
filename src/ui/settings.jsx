@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Icon } from "./icons.jsx";
+import { useState } from "react";
+import { Sheet } from "./sheet.jsx";
 import { Wheel } from "./wheel.jsx";
 
 // The color of the track. "Sunset" is the main look, the rest are for a change.
@@ -47,25 +47,16 @@ export function Settings({ settings, place, onSave, onClose, onMove }) {
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const time = !hours ? count(minutes, "minute") : minutes % 60 ? `${count(hours, "hour")} ${count(minutes % 60, "minute")}` : count(hours, "hour");
   const track = draft.track || "sunset";
-  useEffect(() => {
-    const key = e => e.key === "Escape" && onClose();
-    document.documentElement.classList.add("locked"); addEventListener("keydown", key);
-    return () => { document.documentElement.classList.remove("locked"); removeEventListener("keydown", key); };
-  }, []);
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label="Settings" onTouchStart={e => e.stopPropagation()} onTouchMove={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
-      <div className="shade" onClick={onClose} />
-      <div className="panel">
-        <div className="top"><h2>Settings</h2><button className="x" aria-label="Close" onClick={onClose}><Icon n="close" s={22} /></button></div>
-        <div className="set"><span className="where">{place}</span><button type="button" className="small" onClick={onMove}>Change location</button></div>
-        <Run distance={draft.distance} pace={draft.pace} set={set} />
-        <p className="total">Your run takes about <b>{time}</b></p>
-        <div className="set"><span>Daylight runs only</span><button type="button" role="switch" aria-checked={draft.daylightOnly} aria-label="Daylight runs only" className="switch" onClick={() => set({ daylightOnly:!draft.daylightOnly })}><i /></button></div>
-        <Choice name="Theme" value={draft.theme || "auto"} options={[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} onChange={theme => set({ theme })} />
-        <Choice name="Temperature" value={draft.tempUnit || "F"} options={[["F", "°F"], ["C", "°C"]]} onChange={tempUnit => set({ tempUnit })} />
-        <div className="set tracks"><span>Track<small>{TRACKS[track]}</small></span><div>{Object.entries(TRACKS).map(([id, name]) => <button type="button" key={id} aria-label={name} aria-pressed={track === id} className={"dot " + id} onClick={() => set({ track:id })} />)}</div></div>
-        <button className="main" onClick={() => { onSave({ ...draft, distance:Math.max(0.1, draft.distance) }); onClose(); }}>Save</button>
-      </div>
-    </div>
+    <Sheet title="Settings" onClose={onClose}>
+      <div className="set"><span className="where">{place}</span><button type="button" className="small" onClick={onMove}>Change location</button></div>
+      <Run distance={draft.distance} pace={draft.pace} set={set} />
+      <p className="total">Your run takes about <b>{time}</b></p>
+      <div className="set"><span>Daylight runs only</span><button type="button" role="switch" aria-checked={draft.daylightOnly} aria-label="Daylight runs only" className="switch" onClick={() => set({ daylightOnly:!draft.daylightOnly })}><i /></button></div>
+      <Choice name="Theme" value={draft.theme || "auto"} options={[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} onChange={theme => set({ theme })} />
+      <Choice name="Temperature" value={draft.tempUnit || "F"} options={[["F", "°F"], ["C", "°C"]]} onChange={tempUnit => set({ tempUnit })} />
+      <div className="set tracks"><span>Track<small>{TRACKS[track]}</small></span><div>{Object.entries(TRACKS).map(([id, name]) => <button type="button" key={id} aria-label={name} aria-pressed={track === id} className={"dot " + id} onClick={() => set({ track:id })} />)}</div></div>
+      <button className="main" onClick={() => { onSave({ ...draft, distance:Math.max(0.1, draft.distance) }); onClose(); }}>Save</button>
+    </Sheet>
   );
 }

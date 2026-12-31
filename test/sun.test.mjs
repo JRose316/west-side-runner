@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sunTimes } from "../src/sun.js";
+import { sunNow, sunTimes } from "../src/sun.js";
 
 const near = (hour, text) => { const [h, m] = text.split(":"); assert.ok(Math.abs(hour - (+h + m / 60)) < 0.06, `${hour.toFixed(2)} should be about ${text}`); };
-const at = (tz, y, m, d, lat, lon) => { process.env.TZ = tz; return sunTimes(new Date(y, m - 1, d, 9), lat, lon); };
+const key = (y, m, d) => [y, String(m).padStart(2, "0"), String(d).padStart(2, "0")].join("-");
+const at = (tz, y, m, d, lat, lon) => sunTimes(key(y, m, d), lat, lon, tz);
 
 // The right answers come from the Astral library (NOAA's method)
 const PLACES = [
@@ -30,9 +31,18 @@ test("sunrise and sunset match a trusted source around the world", () => {
   for (const [tz, y, m, d, lat, lon, up, down] of PLACES) { const s = at(tz, y, m, d, lat, lon); near(s.sunrise, up); near(s.sunset, down); }
 });
 
-test("the answer is the same at any time of day", () => {
+test("the phone's own time zone makes no difference, unless the place's zone isn't known", () => {
+  for (const phone of ["America/New_York", "Asia/Tokyo", "Pacific/Kiritimati", "UTC"]) {
+    process.env.TZ = phone;
+    for (const [tz, y, m, d, lat, lon, up, down] of PLACES) { const s = at(tz, y, m, d, lat, lon); near(s.sunrise, up); near(s.sunset, down); }
+  }
   process.env.TZ = "America/New_York";
-  const times = [0, 5, 12, 19, 23].map(h => sunTimes(new Date(2026, 11, 30, h, 30), 40.794, -73.9916));
+  const s = sunTimes("2026-12-30", 40.794, -73.9916); near(s.sunrise, "07:20"); near(s.sunset, "16:37");
+});
+
+test("the answer is the same at any time of day", () => {
+  const place = { lat:40.794, lon:-73.9916, tz:"America/New_York" };
+  const times = ["00", "05", "12", "19", "23"].map(h => sunNow(new Date(`2026-12-30T${h}:30:00-05:00`), place));
   times.forEach(t => assert.deepEqual(t, times[0]));
 });
 

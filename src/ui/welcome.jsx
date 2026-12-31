@@ -47,7 +47,7 @@ function PlaceSearch({ onPick }) {
 }
 
 /* The first visit: ask where you are */
-export function Welcome({ onGrant, onPlace, onSkip }) {
+export function Welcome({ onGrant, onPlace, onSkip, skip = "Use New York City instead" }) {
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(null);
   const picked = useRef(false); // a typed place wins over a slow answer from the phone
   const canAsk = !!navigator.geolocation;
@@ -69,7 +69,7 @@ export function Welcome({ onGrant, onPlace, onSkip }) {
           {help && <p className="note" role="alert"><b>{help.title}</b> {help.steps}</p>}
           {canAsk && <button className="main" onClick={ask} disabled={asking}><Icon n="pin" s={22} />{asking ? "Finding you" : "Get my run forecast"}</button>}
           <PlaceSearch onPick={place => leave(() => onPlace(place))} />
-          <button className="link" onClick={() => leave(onSkip)}>Use New York City instead</button>
+          <button className="link" onClick={() => leave(onSkip)}>{skip}</button>
           <small>Your location is only used to get your local forecast. Place names © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</small>
         </div>
       </Bib>

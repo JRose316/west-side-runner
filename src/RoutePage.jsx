@@ -5,6 +5,7 @@ import { DEAL_BREAKERS } from "./scoring.js";
 import { directionWords, isLoop, lengthOf, miles, pickRun, smooth, thereAndBack } from "./route.js";
 import { guessRoute } from "./paths.js";
 import { popularNear } from "./popular.js";
+import { findNearby } from "./nearby.js";
 import { keepRoute, pathOf, readRoutes, renameRoute, writeRoutes } from "./saved.js";
 import { skyAt } from "./sky.js";
 import { sunNow } from "./sun.js";
@@ -116,16 +117,33 @@ export default function RoutePage() {
     return back && !pick.loop ? list.filter((_, i) => list.slice(0, i + 1).reduce((n, p) => n + lengthOf(p.path), 0) <= total / 2 + 0.03) : list; // out and back is one line: show the way out
   }, [best, path, back]);
 
-  const popular = popularNear(place), long = r => `About ${far(r.miles || lengthOf(pathOf(r)))}`;
-  const go = p => { setPlace(p); write("wsr_loc", p); };
-  if (!place) return <div className="page"><Track /><Welcome onPlace={go} onSkip={() => setPlace(NYC)} onGrant={async (lat, lon) => go({ lat, lon, ...(await getLocationName(lat, lon)) })} /></div>;
+  // Places to run: our own list in a big city, or whatever the map shows nearby anywhere else
+  const popular = useMemo(() => popularNear(place), [place]), [nearby, setNearby] = useState(null); // null: still looking
+  useEffect(() => {
+    setNearby(null);
+    if (!place || popular?.close) return;
+    const me = [place.lat, place.lon], kept = read("wsr_near");
+    if (kept?.me && miles(kept.me, me) < 0.5 && Date.now() - kept.at < 7 * 86400000) { setNearby(kept.list); return; }
+    let on = true;
+    findNearby(me, list => { if (on) setNearby(list); }, () => !on)
+      .then(list => { if (on) { setNearby(list); write("wsr_near", { me, at:Date.now(), list }); } })
+      .catch(err => { console.warn("Looking for places nearby didn't work:", err.message); if (on) setNearby(n => n || []); });
+    return () => { on = false; };
+  }, [place]);
+  const long = r => `About ${far(r.miles || lengthOf(pathOf(r)))}${r.near || (r.popular && !popular?.close) ? `, ${far(r.away)} away` : r.back ? ", there and back" : ""}`;
+  const around = popular?.close ? popular.routes : nearby ? [...nearby, ...(popular?.routes || [])] : []; // nothing until the nearest ones are in, so the row doesn't shuffle
+  const lists = { saved:mine, places:around, title:popular?.close ? `Popular in ${popular.city}` : "Near you", long, onOpen:openRoute, openId:open?.id,
+    note:nearby ? "Nothing to suggest around here yet. Draw your own on the map." : "Looking for parks, tracks and trails" };
+  const [moving, setMoving] = useState(false);
+  const go = p => { if (place && miles([p.lat, p.lon], [place.lat, place.lon]) > 1) { clear(); setDone(false); setFit(null); setWeather(null); setAsked(null); } setPlace(p); write("wsr_loc", p); setMoving(false); scrollTo(0, 0); };
+  if (!place || moving) return <div className="page"><Track /><Welcome onPlace={go} skip={place ? `Stay in ${place.name}` : undefined} onSkip={() => { place ? setMoving(false) : setPlace(NYC); }} onGrant={async (lat, lon) => go({ lat, lon, ...(await getLocationName(lat, lon)) })} /></div>;
 
   const minute = Math.max(5, Math.min(15, Math.floor(pace / 60))), second = Math.round(pace % 60 / 5) * 5 % 60;
   const words = best && directionWords(best, loop), gain = pick?.other ? best.score - pick.other.score : 0;
   return (
     <div className="page"><Track />
       <main className={"route" + (done ? "" : " opening")}>
-        <header><div><Logo /><p>{place.name}<span>Route trial</span></p></div></header>
+        <header><div><Logo /><p>{place.name}<button onClick={() => setMoving(true)}>Change place</button></p></div></header>
 
         <section className={"mapcard" + (done ? " done" : "")}>
           <RouteMap center={place} count={strokes.length} parts={parts} start={best ? best.path[0] : path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive}
@@ -144,7 +162,7 @@ export default function RoutePage() {
         {!done && <>
           {total > 0 && !loop ? <div className="tip row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => { changed(); setBack(!back); }}><i /></button></div>
             : <p className="tip">Tap a start, drag the dot, move the map, then finish</p>}
-          <PickRoute saved={mine} popular={popular} long={long} onOpen={openRoute} openId={open?.id} /></>}
+          <PickRoute {...lists} /></>}
         {done && <div ref={results} className="results">
           <div className="days" data-at={view}>{[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}{picks[id] && <small>{picks[id].best ? `${clockText(picks[id].best.start)}, score ${picks[id].best.score}` : "No time left"}</small>}</button>)}</div>
           {problem ? <section className="card message"><h2>No forecast yet</h2><p>{problem}</p><button className="main" onClick={() => setTries(n => n + 1)}>Try again</button></section>
@@ -179,9 +197,9 @@ export default function RoutePage() {
                 <Wheel label="Seconds" options={SECONDS} value={second} onChange={s => setPace(p => Math.floor(p / 60) * 60 + s)} />
                 <span>Minutes</span><i /><span>Seconds</span></div></section>
             </>}
-          <PickRoute saved={mine} popular={popular} long={long} openId={open?.id} onOpen={openRoute} />
+          <PickRoute {...lists} />
         </div>}
-        {done && <footer><p>The route is a best guess from your drawing, so the distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
+        {done && <footer><p>{open?.near ? "This place comes from map data, not from a list of where people run, so check that the way looks right to you. " : open?.popular ? "" : "The route is a best guess from your drawing. "}The distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
           {weather && <p>Weather by {weather.source === "Tomorrow.io" ? <a href="https://www.tomorrow.io/">Tomorrow.io</a> : <a href="https://open-meteo.com/">Open-Meteo.com</a>}</p>}
           <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href="https://valhalla.openstreetmap.de/">Valhalla and FOSSGIS</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>}
       </main>

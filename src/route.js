@@ -60,7 +60,8 @@ export function isClockwise(path) {
 export function piecesOf(path) {
   const total = lengthOf(path);
   if (!(total > 0)) return [];
-  const count = Math.max(1, Math.round(total / PIECE)), each = total / count, cuts = [path[0]];
+  const wide = miles(...[Math.min, Math.max].map(f => [0, 1].map(k => f(...path.map(p => p[k]))))), piece = Math.max(PIECE / 4, Math.min(PIECE, wide / 8)); // laps of a running track need shorter pieces to stay round
+  const count = Math.max(1, Math.round(total / piece)), each = total / count, cuts = [path[0]];
   let next = each, done = 0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1], b = path[i], d = miles(a, b);
@@ -148,13 +149,13 @@ export function directionWords(run, loop) {
   let x = 0, y = 0; (first.length ? first : run.steps.slice(0, 1)).forEach(s => { x += Math.cos(s.facing * RAD); y += Math.sin(s.facing * RAD); });
   const facing = Math.round(Math.atan2(y, x) / RAD + 360) % 360, off = compassWord(facing);
   const headline = loop ? `Go ${isClockwise(run.path) ? "clockwise" : "counterclockwise"}, starting ${off}` : `Set off ${off}`;
-  const strong = Math.max(2, run.w * 0.25), a = run.firstHalf, b = run.lastHalf;
+  const strong = Math.max(2, run.w * 0.25), most = run.w * 0.5, a = run.firstHalf, b = run.lastHalf;
   const from = run.wd === null ? "" : ` from the ${compassWord(run.wd)}`;
   const detail = run.w < 5 ? `The wind is only ${run.w} mph, so direction hardly matters.`
     : a > strong && b < -strong ? `The ${run.w} mph wind${from} is in your face on the first half and behind you on the way home.`
     : a < -strong && b > strong ? `The ${run.w} mph wind${from} is behind you first and in your face on the way home.`
-    : a > strong && b > strong ? `You'd face the ${run.w} mph wind${from} for most of this route.`
-    : a < -strong && b < -strong ? `The ${run.w} mph wind${from} is behind you for most of this route.`
+    : a > most && b > most ? `You'd face the ${run.w} mph wind${from} for most of this route.`
+    : a < -most && b < -most ? `The ${run.w} mph wind${from} is behind you for most of this route.`
     : `The ${run.w} mph wind${from} mostly comes from the side or keeps changing as you turn.`;
   return { headline, detail, facing };
 }

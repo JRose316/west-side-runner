@@ -4,6 +4,7 @@ import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, pieces
 import { decode, encode, keyPoints, nameOf, withoutSpurs } from "../src/paths.js";
 import { keepRoute, pathOf, renameRoute } from "../src/saved.js";
 import { popularNear } from "../src/popular.js";
+import { doubled, placesIn } from "../src/nearby.js";
 
 const nice = { t:55, feels:55, dew:40, h:50, p:0, rainRate:0, w:14, gust:18, wd:0, u:1, aqi:30, cloud:100 };
 const day = (change = () => ({}), date = "2026-12-31T05:00:00Z") => Array.from({ length:25 }, (_, hr) => ({ hr, date:new Date(Date.parse(date) + hr * 36e5), ...nice, ...change(hr) }));
@@ -106,7 +107,26 @@ test("saved routes: no doubles, names stick, and changing a fresh one replaces i
 
 test("popular routes are the right length, and only offered nearby", () => {
   const { city, routes } = popularNear({ lat:40.79, lon:-73.98 }), long = Object.fromEntries(routes.map(r => [r.id, lengthOf(pathOf(r))]));
-  assert.equal(city, "New York"); assert.equal(popularNear({ lat:41.88, lon:-87.63 }), null);
+  assert.equal(city, "New York"); assert.equal(popularNear({ lat:41.88, lon:-87.63 }).city, "Chicago"); assert.equal(popularNear({ lat:40.04, lon:-76.31 }), null); // Lancaster, Pennsylvania
+  assert.equal(popularNear({ lat:41.03, lon:-73.76 }).close, false); // White Plains: near the city, not near its routes
   for (const [id, want] of [["reservoir", 1.58], ["parkfull", 6.1], ["prospect", 3.36]]) assert.ok(Math.abs(long[id] - want) < 0.06, `${id} is ${long[id]}`);
   assert.ok(isLoop(pathOf(routes[0])) && !isClockwise(pathOf(routes[0])), "the reservoir goes counterclockwise");
 });
+
+// ─── Places nearby ───
+const line = (name, coordinates, more = {}) => ({ kind:"transportation_name", name, path:true, type:"cycleway", shape:{ type:"LineString", coordinates }, ...more });
+const box = (kind, lon, lat, w, h) => ({ kind, shape:{ type:"Polygon", coordinates:[[[lon, lat], [lon + w, lat], [lon + w, lat + h], [lon, lat + h], [lon, lat]]] } });
+const sign = (name, lon, lat, type = "park") => ({ kind:"poi", name, type, shape:{ type:"Point", coordinates:[lon, lat] } });
+test("nearby trails are joined up where the map cuts them, and sidewalks are left out", () => {
+  const { trails } = placesIn([line("River Trail", [[-76.30, 40.01], [-76.29, 40.01]]), line("River trail", [[-76.2899, 40.01], [-76.27, 40.01]]), line("Main Street", [[-76.30, 40], [-76.27, 40]]), line("Broadway", [[-76.30, 40], [-76.27, 40]]), line("Broadway", [[-76.30, 40], [-76.29, 40]], { path:false })], [40, -76.30]);
+  assert.deepEqual(trails.map(t => t.name), ["River Trail"]); assert.ok(Math.abs(lengthOf(trails[0].path) - 1.59) < 0.03 && trails[0].back);
+});
+test("a nearby park in two pieces is one park, and needs a name", () => {
+  const { parks } = placesIn([box("landcover", -76.30, 40, 0.006, 0.006), box("landcover", -76.295, 40, 0.006, 0.006), sign("Long Park", -76.294, 40.003), box("landcover", -76.27, 40, 0.01, 0.006)], [40, -76.31]);
+  assert.deepEqual(parks.map(p => p.name), ["Long Park"]); assert.ok(Math.abs(lengthOf(parks[0].ring) - 1.99) < 0.05);
+});
+test("a nearby track is 2 miles of laps, counterclockwise", () => {
+  const { tracks } = placesIn([box("landuse", -76.30, 40, 0.0016, 0.0008), box("landuse", -76.29, 40, 0.01, 0.005), sign("Hill School", -76.30, 40.001, "school")], [40, -76.30]);
+  assert.deepEqual(tracks.map(t => t.name), ["Track at Hill School"]); assert.ok(Math.abs(lengthOf(tracks[0].path) - 1.988) < 0.01 && !isClockwise(tracks[0].path) && isLoop(tracks[0].path));
+});
+test("going round again counts as doubled", () => { assert.ok(doubled([[40, -76], [40, -75.99], [40, -76]]) > 0.4); assert.equal(doubled([[40, -76], [40, -75.99], [40.01, -75.99]]), 0); });

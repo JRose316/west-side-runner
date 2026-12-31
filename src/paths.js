@@ -96,11 +96,12 @@ export function nameOf(steps, loop) {
 
 /* The best guess at the route a drawing means, as { path, name }, or null if there's nothing like it nearby.
    lines: [{ path, pixel }], one for each time the finger was down. pixel is how many miles one dot on the screen covered:
-   drawn from far out, a line is rougher, so there's more room to look around. home: the point it comes back to, for a loop. joined: it carries on from a route already found */
-export async function guessRoute(lines, { home = null, joined = false } = {}) {
+   drawn from far out, a line is rougher, so there's more room to look around. home: the point it comes back to, for a loop. joined: it carries on from a route already found.
+   paths: below 1 to prefer paths over streets. quick: one try only. score: how far off the drawing it is, lower is better */
+export async function guessRoute(lines, { home = null, joined = false, paths = 1, quick = false } = {}) {
   const drawn = lines.flatMap(l => l.path), long = lengthOf(drawn);
   let best = null;
-  for (const [loose, check] of [[1, false], [1, true], [0.6, true]]) { // if the first guess strays, leave out places in the water, then follow the drawing more closely
+  for (const [loose, check] of quick ? [[1, false]] : [[1, false], [1, true], [0.6, true]]) { // if the first guess strays, leave out places in the water, then follow the drawing more closely
     try {
       let stops = lines.flatMap(({ path, pixel }, i) => { // how far a hand strays: about 25 dots
         const near = Math.max(35, Math.min(190, pixel / METER * 25 * loose));
@@ -113,7 +114,7 @@ export async function guessRoute(lines, { home = null, joined = false } = {}) {
         const some = stops.slice(at, at + MOST), end = i => !i || i === some.length - 1;
         const data = await ask("route", { costing:"pedestrian", directions_type:"maneuvers",
           // It counts turns as extra walking, so it stays on one street or path where it can. Runners can go either way on a one-way street
-          costing_options:{ pedestrian:{ maneuver_penalty:60, walkway_factor:1, alley_factor:5, driveway_factor:8, step_penalty:60, use_ferry:0, ignore_oneways:true } },
+          costing_options:{ pedestrian:{ maneuver_penalty:60, walkway_factor:paths, alley_factor:5, driveway_factor:8, step_penalty:60, use_ferry:0, ignore_oneways:true } },
           locations:some.map(({ p, near }, i) => { const [lat, lon] = !i && path.length ? path.at(-1) : p; return { lat, lon, type:end(i) ? "break" : "via", radius:end(i) ? (home || path.length || (joined && !i) ? 0 : Math.round(near * 0.4)) : Math.round(near), rank_candidates:false }; }) }), found = lineOf(data);
         if (data.trip.summary?.has_ferry) throw new Error("it took a ferry");
         steps.push(...data.trip.legs.flatMap(l => l.maneuvers || []));
@@ -127,5 +128,5 @@ export async function guessRoute(lines, { home = null, joined = false } = {}) {
       if (score < room * 0.6 + 40) break; // a good fit
     } catch (err) { console.warn("Guessing the route didn't work:", err.message); if (/time|fetch|429|abort/i.test(err.message)) break; }
   }
-  return best && { path:best.path, name:best.name };
+  return best && { path:best.path, name:best.name, score:best.score };
 }

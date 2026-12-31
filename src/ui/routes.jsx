@@ -11,11 +11,11 @@ function Shape({ route }) {
 }
 
 /* Routes to tap instead of drawing one. Each list is one row that slides sideways, so it stays the same height however long it gets */
-export function PickRoute({ saved, popular, long, onOpen, openId }) {
-  const lists = [["Your routes", saved], popular && [`Popular in ${popular.city}`, popular.routes]].filter(l => l?.[1].length);
+export function PickRoute({ saved, places, title, note, long, onOpen, openId }) {
+  const lists = [["Your routes", saved], [title, places]].filter(l => l[1].length || (l[0] === title && note));
   if (!lists.length) return null;
   return <section className="pickroute">{lists.map(([title, routes]) => <div key={title}><h2>{title}</h2>
-    <ul>{routes.map(r => <li key={r.id}><button aria-pressed={r.id === openId} onClick={() => onOpen(r)}><Shape route={r} /><span><b>{r.name}</b><small>{long(r)}{r.back ? ", there and back" : ""}</small></span></button></li>)}</ul></div>)}</section>;
+    {!routes.length ? <p>{note}</p> : <ul>{routes.map(r => <li key={r.id}><button aria-pressed={r.id === openId} onClick={() => onOpen(r)}><Shape route={r} /><span><b>{r.name}</b><small>{long(r)}</small></span></button></li>)}</ul>}</div>)}</section>;
 }
 
 /* The route on show, once it's saved: change its name, or remove it */

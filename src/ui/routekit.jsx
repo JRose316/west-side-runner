@@ -26,7 +26,7 @@ const quality = s => s >= 65 ? "" : s >= 45 ? "fair" : "bad";
 
 /* Draw a route, or tap one. wait: don't start the map yet. edit: the route to change, or null. onThink(name): an answer is on its way. onPick(route): here's the route */
 export function Picker({ wait, place, edit, onThink, onPick }) {
-  // Each line drawn: { id, line, pixel, closed, path, name }. path is the best guess at the whole route up to and including this line.
+  // Each line drawn: { id, line, pixel, closed, path, name, rough }. rough: the guess could be better, 2 if it's clearly off. path is the best guess at the whole route up to and including this line.
   // A saved or popular route is one line that's already right, marked fixed
   const [strokes, setStrokes] = useState(() => edit ? [{ id:1, line:pathOf(edit), path:pathOf(edit), pixel:0.0022, closed:isLoop(pathOf(edit)), fixed:true, name:edit.name }] : read("wsr_drawing") || []), [begin, setBegin] = useState(null);
   const [back, setBack] = useState(!!edit?.back), [done, setDone] = useState(false), [live, setLive] = useState(0);
@@ -38,7 +38,7 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
   const known = strokes.findLastIndex(s => s.path);
   const drawn = useMemo(() => [...(strokes[known]?.path || []), ...strokes.slice(known + 1).flatMap(s => s.line)], [strokes]);
   const loop = isLoop(drawn), path = useMemo(() => back && !loop && drawn.length > 1 ? thereAndBack(drawn) : drawn, [drawn, back, loop]);
-  const total = lengthOf(path), newest = strokes.at(-1), waiting = !!newest && !newest.path;
+  const total = lengthOf(path), newest = strokes.at(-1);
   const changed = () => { if (open && !open.fresh) setOpen(null); }; // a changed copy of a saved route becomes a new one
   const draw = (raw, { closed, pixel }) => {
     changed();
@@ -46,16 +46,22 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
     if (closed) raw = [...raw, strokes[0]?.line[0] || raw[0]];
     setStrokes(s => [...s, { id:Date.now() + Math.random(), line:smooth(raw, Math.max(0.01, pixel * 8)), pixel, closed }]); // a point about every 8 dots on the screen
   };
-  // Work out the streets and paths the whole drawing most likely means, each time a line is added, while you go on drawing
+  // Work out the streets and paths the whole drawing most likely means, each time a line is added, while you go on drawing.
+  // Each line gets one quick guess. A rough one is improved when you finish, or as soon as you pause if it's clearly off (it went into the water,
+  // or found nothing), and not after every line, because every request counts
+  const waiting = !!newest && (!newest.path || (done && !!newest.rough)), moving = live > 0;
   useEffect(() => {
-    if (!waiting || asking.current) return;
-    asking.current = true;
-    const fixed = strokes[0].fixed ? strokes[0].path : null, lines = strokes.slice(fixed ? 1 : 0).map(s => ({ path:s.line, pixel:s.pixel }));
-    guessRoute(lines, { home:newest.closed ? (fixed || strokes[0].line)[0] : null, joined:!!fixed }).then(found => {
-      asking.current = false;
-      setStrokes(all => all.map(s => s.id === newest.id ? { ...s, name:found?.name, path:found ? [...(fixed || []), ...found.path] : strokes.flatMap(s => s.line) } : { ...s })); // nothing like it nearby: use the drawing
-    });
-  }, [strokes]);
+    if (!newest || (newest.path && !newest.rough) || asking.current || (newest.path && !done && (moving || newest.rough < 2))) return;
+    const quick = !newest.path, fixed = strokes[0].fixed ? strokes[0].path : null, lines = strokes.slice(fixed ? 1 : 0).map(s => ({ path:s.line, pixel:s.pixel }));
+    const t = setTimeout(() => {
+      asking.current = true;
+      guessRoute(lines, { home:newest.closed ? (fixed || strokes[0].line)[0] : null, joined:!!fixed, quick }).then(found => {
+        asking.current = false;
+        setStrokes(all => all.map(s => s.id === newest.id ? { ...s, name:found?.name, rough:!quick || found?.good ? 0 : !found || found.wet ? 2 : 1, path:found ? [...(fixed || []), ...found.path] : strokes.flatMap(s => s.line) } : { ...s })); // nothing like it nearby: use the drawing
+      });
+    }, quick || done ? 0 : 2500);
+    return () => clearTimeout(t);
+  }, [strokes, moving, done]);
   const undo = () => { if (strokes.length > 1) changed(); else setOpen(null); strokes.length ? setStrokes(s => s.slice(0, -1)) : setBegin(null); };
   const clear = () => { setStrokes([]); setBegin(null); setBack(false); setOpen(null); };
   const store = list => { setSaved(list); writeRoutes(list); };
@@ -80,7 +86,7 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
     setNearby(null);
     if (!place || popular?.close) return;
     const me = [place.lat, place.lon], kept = read("wsr_near");
-    if (kept?.me && miles(kept.me, me) < 0.5 && Date.now() - kept.at < 7 * 86400000) { setNearby(kept.list); return; }
+    if (kept?.me && miles(kept.me, me) < 0.5 && Date.now() - kept.at < 30 * 86400000) { setNearby(kept.list); return; }
     let on = true;
     findNearby(me, list => { if (on) setNearby(list); }, () => !on)
       .then(list => { if (on) { setNearby(list); write("wsr_near", { me, at:Date.now(), list }); } })

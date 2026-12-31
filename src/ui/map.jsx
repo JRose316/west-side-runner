@@ -31,10 +31,14 @@ export function RouteMap({ wait, center, count, parts, start, pen, fit, whole, h
   useEffect(() => {
     if (wait) return;
     let m;
-    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true, customAttribution:`Paths by ${pathsBy()[0]}` }, pitchWithRotate:false, dragRotate:false, maxPitch:0 }); }
+    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true, customAttribution:`Paths by ${pathsBy()[0]}` }, pitchWithRotate:false, dragRotate:false, maxPitch:0,
+      cooperativeGestures:!onDraw }); } // a map that's only for looking at takes two fingers to move, so a swipe over it scrolls the page
     catch (err) { console.warn(err); setFailed(true); return; }
     map.current = m;
     m.touchZoomRotate.disableRotation();
+    // A swipe up from the very bottom of the screen is meant for the phone, not the map
+    const edge = e => { if (e.touches.length === 1 && e.touches[0].clientY > innerHeight - 28) e.stopPropagation(); };
+    box.current.addEventListener("touchstart", edge, { capture:true, passive:true });
     let loaded = false;
     m.once("style.load", () => { // shop and bus stop signs only get in the way of a route
       for (const { id } of m.getStyle().layers) if (id.startsWith("poi_") && !/park/.test(id)) m.setLayoutProperty(id, "visibility", "none");

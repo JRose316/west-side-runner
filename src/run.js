@@ -3,7 +3,8 @@
 
 import { askOpenStreetMap } from "./places.js";
 import { feelsLike } from "./forecast.js";
-import { dayLabel } from "./clock.js";
+import { dayLabel, timeAt } from "./clock.js";
+import { pickWindow } from "./scoring.js";
 import { sunTimes } from "./sun.js";
 
 // ─── Words and numbers ─────────────────────────────────────────────────────────
@@ -36,6 +37,24 @@ function fmt15(decHr){
 function fmtRange(start,end){
   const a=fmt15(start),b=fmt15(end);
   return a.slice(-2)===b.slice(-2)?`${a.slice(0,-2)} – ${b}`:`${a} – ${b}`;
+}
+
+// ─── Now or later ──────────────────────────────────────────────────────────────
+// For someone about to head out: how a run started now compares with the best time left today.
+// windows come from pickWindow, earliest first. Null when there's nothing to compare, like before 5 AM or in the dark with daylight runs on.
+export function getNow(windows, best, now) {
+  const first = windows[0];
+  if (now === null || !best || !first || first.start - now > 0.25) return null;
+  const wait = best.score - first.score;
+  if (first.start === best.start) return { score:first.score, isBest:true, headline:"Go now", detail:"The best time left today." };
+  if (wait <= 0) return { score:first.score, headline:"Or go now", detail:"It's just as good." };
+  const points = `Waiting adds ${wait} ${wait === 1 ? "point" : "points"}.`;
+  return { score:first.score, headline:wait <= 3 ? "Or go now" : wait < 10 ? "Better if you wait" : "Worth the wait", detail:wait <= 3 ? `Almost as good. ${points}` : points };
+}
+
+// Is there no run left today? Then the page opens on Tomorrow. A rest day doesn't count: there's time left, just not good weather
+export function isTodayOver({ today, tz }, daylightOnly, date = new Date()) {
+  return !pickWindow(today.hours, { now:timeAt(date, tz), sunTimes:today.sunTimes, daylightOnly }).windows.length;
 }
 
 // ─── Direction ─────────────────────────────────────────────────────────────────
@@ -78,16 +97,16 @@ export function getOutfit(h){
   return{layers:L,feel,feelPhrase:fp,rainy,uvHigh};
 }
 
-export function getWhyExplainer(bh,best){
+export function getWhyExplainer(bh,best,unit){
   const reasons=[];
   if(bh.p<=10)reasons.push("no precipitation in the forecast");
   else if(bh.p<=25)reasons.push(`only ${bh.p}% chance of rain`);
   if(bh.gust<=12)reasons.push("wind is barely noticeable");
   else if(bh.w<=12&&bh.gust<=20)reasons.push(`light ${bh.w} mph wind`);
-  const feel=bh.feels;
-  if(feel>=55&&feel<=70)reasons.push(`it feels like ${feel}°F, perfect for running`);
-  else if(feel>=48&&feel<55)reasons.push(`a crisp ${feel}°F feel`);
-  else if(feel>70&&feel<=78)reasons.push(`${feel}°F is warm but manageable`);
+  const feel=bh.feels,shown=displayTemp(feel,unit);
+  if(feel>=55&&feel<=70)reasons.push(`it feels like ${shown}, perfect for running`);
+  else if(feel>=48&&feel<55)reasons.push(`a crisp ${shown} feel`);
+  else if(feel>70&&feel<=78)reasons.push(`${shown} is warm but manageable`);
   if(bh.aqi!=null&&bh.aqi<=50)reasons.push("air quality is excellent");
   if(bh.u<=3)reasons.push("the sun is gentle");
   if(reasons.length===0)reasons.push(best.score>=65?"conditions are decent across the board":"this is the best window available today");
@@ -98,7 +117,7 @@ export function getWhyExplainer(bh,best){
   const watch=[];
   if(bh.p>25)watch.push(`the chance of ${bh.snow?"snow":"rain"} reaches ${bh.p}%`);
   if(bh.gust>=25)watch.push(`gusts reach ${bh.gust} mph`);
-  if(bh.feels<=40||bh.feels>=80)watch.push(`it feels like ${bh.feels}°F`);
+  if(bh.feels<=40||bh.feels>=80)watch.push(`it feels like ${shown}`);
   return watch.length?`${good} Watch out: ${watch.join(" and ")}.`:good;
 }
 

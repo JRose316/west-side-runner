@@ -67,6 +67,7 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .score { display:flex; align-items:center; gap:14px; padding:0 16px 14px }
 .badge { display:flex; align-items:center; gap:8px; padding:3px 12px; border-radius:7px; background:var(--volt); flex:none } .badge b { font:400 36px/1.25 Anton,Impact,sans-serif } .badge span { font-size:22px; font-weight:800 }
 .badge.bad { background:#c62f2f; color:#fff }
+.score .badge { min-width:104px; justify-content:center } .going { padding-top:0 } .badge.line { background:none; box-shadow:inset 0 0 0 2.5px #0f1a3a } .badge.line.bad { color:#c62f2f; box-shadow:inset 0 0 0 2.5px #c62f2f }
 .score p { font-size:18px; line-height:1.15; color:#4b5573 } .score p b { display:block; font-size:22px; font-weight:700; color:#0f1a3a }
 .tags { display:grid; grid-template-columns:repeat(5,1fr); border-top:2px dashed #98a0b5; text-align:center }
 .tags div { display:grid; justify-items:center; padding:10px 0 11px; line-height:1.1 } .tags div + div { border-left:2px dashed #98a0b5 }

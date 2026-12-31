@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { thin } from "../route.js";
 import { pathOf } from "../saved.js";
 
@@ -16,16 +15,4 @@ export function PickRoute({ saved, places, title, note, long, onOpen, openId }) 
   if (!lists.length) return null;
   return <section className="pickroute">{lists.map(([title, routes]) => <div key={title}><h2>{title}</h2>
     {!routes.length ? <p>{note}</p> : <ul>{routes.map(r => <li key={r.id}><button aria-pressed={r.id === openId} onClick={() => onOpen(r)}><Shape route={r} /><span><b>{r.name}</b><small>{long(r)}</small></span></button></li>)}</ul>}</div>)}</section>;
-}
-
-/* The route on show, once it's saved: change its name, or remove it */
-export function SavedRoute({ route, kept, onRename, onRemove, onKeep }) {
-  const [name, setName] = useState(null);
-  const done = e => { e.preventDefault(); onRename(name); setName(null); };
-  if (!kept) return <section className="card savedroute"><h2>{route.name}</h2><p>Removed from your routes.</p><div><button className="tool" onClick={onKeep}>Save it again</button></div></section>;
-  return <section className="card savedroute">
-    {name === null ? <><h2>{route.name}</h2><p>Saved on this phone</p><div><button className="tool" onClick={() => setName(route.name)}>Rename</button><button className="tool" onClick={onRemove}>Remove</button></div></>
-      : <form onSubmit={done}><label htmlFor="routename">Name this route</label><input id="routename" value={name} maxLength={40} autoFocus autoComplete="off" onFocus={e => e.target.select()} onChange={e => setName(e.target.value)} />
-        <div><button className="tool" type="button" onClick={() => setName(null)}>Cancel</button><button className="main" disabled={!name.trim()}>Save name</button></div></form>}
-  </section>;
 }

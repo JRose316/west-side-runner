@@ -158,7 +158,7 @@ export default function App() {
   }, [phase, kit, getKit]);
   const openMap = useCallback(from => { if (!kit) { setKitFailed(false); getKit(); } setSheet({ from }); }, [kit, getKit]);
   const pickRoute = useCallback(r => { setRoute(r); setSheet(null); scrollTo(0, 0); }, []);
-  const clearRoute = useCallback(() => { setRoute(null); scrollTo({ top:0, behavior:"smooth" }); }, []);
+  const clearRoute = useCallback(() => { setRoute(r => { if (r?.fresh) try { localStorage.removeItem("wsr_drawing"); } catch {} return null; }); scrollTo({ top:0, behavior:"smooth" }); }, []);
   const [routeWeather, routeProblem, again] = useRouteWeather(route, weather, location || DEFAULT_LOC, key);
 
   // ─── Place ───
@@ -190,7 +190,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [phase]);
 
-  const strip = <Strip route={route} gone={!!sheet?.from} onOpen={openMap} onClear={clearRoute} />;
+  const strip = <Strip route={route} gone={!!sheet?.from} onOpen={openMap} onClear={clearRoute} onRoute={setRoute} />;
   let page;
   if (phase === "location") page = <Welcome onGrant={grant} onPlace={choose} onSkip={skip} />;
   else if (phase === "error") page = (
@@ -211,7 +211,7 @@ export default function App() {
         {[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
       </div>
       {phase === "ready" && weather
-        ? route && kit ? <kit.RouteDay key={route.line + view} route={route} view={view} weather={routeWeather} problem={routeProblem} location={location || DEFAULT_LOC} settings={settings} strip={strip} end={<About updated={routeWeather?.fetchedAt} source={routeWeather?.source} />} onAgain={again} onTomorrow={() => setView("tomorrow")} onRoute={setRoute} />
+        ? route && kit ? <kit.RouteDay key={route.line + view} route={route} view={view} weather={routeWeather} problem={routeProblem} location={location || DEFAULT_LOC} settings={settings} strip={strip} end={<About updated={routeWeather?.fetchedAt} source={routeWeather?.source} />} onAgain={again} onTomorrow={() => setView("tomorrow")} />
         : <Day key={view} view={view} weather={weather} location={location || DEFAULT_LOC} settings={settings} strip={strip} onTomorrow={() => setView("tomorrow")} />
         : <section className="bib waiting" aria-busy="true"><div className="art" /><p>Finding your best time</p></section>}
     </main>

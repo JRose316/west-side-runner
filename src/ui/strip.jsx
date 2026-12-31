@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Track } from "./art.jsx";
 import { Icon } from "./icons.jsx";
 import { wantsIntro } from "./intro.jsx";
+import { keepRoute, pathOf, readRoutes, renameRoute, savedCopy, writeRoutes } from "../saved.js";
 
 /* The tear-off strip along the bottom of the bib, and the sheet it opens. The map itself is a separate download (routekit.jsx) */
 export const Way = ({ s = 27 }) => <svg className="i" width={s} height={s} viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="18.500" r="2.600" /><circle cx="18.500" cy="5.500" r="2.600" /><path d="M8.200 18.500H16a3.400 3.400 0 0 0 0-6.800H8.500a3.100 3.100 0 0 1 0-6.200h7.300" /></svg>;
@@ -12,11 +13,47 @@ export const far = d => `${d.toFixed(d < 9.95 ? 1 : 0)} ${d.toFixed(1) === "1.0"
 const TEETH = 40, tooth = i => `${(i / TEETH * 100).toFixed(2)}% ${i % 2 ? "0px" : "5px"}`, edge = Array.from({ length:TEETH + 1 }, (_, i) => tooth(i));
 const TOP = `polygon(${edge.join(",")},100% 100%,0 100%)`, LEFT = `polygon(0 0,100% 0,${[...edge].reverse().join(",")})`;
 
+const Pen = () => <svg className="i" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.200-4.600L16.500 4.100l3.400 3.400L8.600 18.800Z" /></svg>;
+const Mark = ({ full }) => <svg className="i" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" style={full ? { fill:"currentColor" } : undefined}><path d="M6.500 4h11v16.500L12 16.300 6.500 20.500Z" /></svg>;
+
+/* A few choices that drop down from the strip, or up if there's no room below. items: [[icon, words, what it does]] */
+function Menu({ items, onClose }) {
+  const el = useRef(null), [up, setUp] = useState(false);
+  useLayoutEffect(() => { setUp(el.current.getBoundingClientRect().bottom > (window.visualViewport?.height || innerHeight) - 8); el.current.querySelector("button").focus({ preventScroll:true }); }, []);
+  useEffect(() => {
+    const out = e => { if (!el.current?.contains(e.target) && !e.target.closest?.("[aria-expanded=true]")) onClose(); }, key = e => e.key === "Escape" && onClose();
+    document.addEventListener("pointerdown", out); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", key); };
+  }, []);
+  return <div className={"stripmenu" + (up ? " up" : "")} role="menu" ref={el}>{items.map(([icon, words, act]) => <button key={words} type="button" role="menuitem" onClick={() => { onClose(); act(); }}>{icon}{words}</button>)}</div>;
+}
+
+/* The strip once a route is picked: its name, Save, and a small menu with the rest. Save asks for a name. On a saved route the same button renames or removes it */
+function Picked({ route, onOpen, onClear, onRoute }) {
+  const [mine, setMine] = useState(readRoutes), [name, setName] = useState(null), [menu, setMenu] = useState(null), kept = savedCopy(mine, route), called = kept?.name || route.name;
+  const store = list => { setMine(list); writeRoutes(list); setName(null); };
+  const done = e => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { route:r, list } = kept ? { route:kept, list:mine } : keepRoute(mine, { path:pathOf(route), back:!!route.back, name:route.name, id:route.id, note:route.note, from:route.from || (route.near ? "near" : route.popular ? "popular" : undefined) });
+    const named = name.trim() === r.name ? list : renameRoute(list, r.id, name); store(named);
+    if (route.fresh) try { localStorage.removeItem("wsr_drawing"); } catch {}
+    onRoute({ ...route, ...(route.fresh && { id:r.id }), name:named.find(x => x.id === r.id).name });
+  };
+  if (name !== null) return <form className="strip on" onSubmit={done}><input aria-label="Name of this route" value={name} maxLength={40} autoComplete="off" enterKeyHint="done" onFocus={e => e.target.select()} onChange={e => setName(e.target.value)} />
+    <button className="wide" disabled={!name.trim()}>{kept ? "Save name" : "Save route"}</button><button type="button" aria-label="Cancel" onClick={() => setName(null)}><Icon n="close" s={20} /></button></form>;
+  const toggle = which => setMenu(m => m === which ? null : which), rename = () => setName(called);
+  return <><div className="strip on"><Way /><span className={called.length > 24 ? "lengthy" : undefined}><b>{called}</b><small>About {far(route.miles)}{route.back ? ", there and back" : ""}</small></span>
+    {kept ? <button className="wide" aria-haspopup="menu" aria-expanded={menu === "saved"} onClick={() => toggle("saved")}><Mark full />Saved</button> : <button className="wide" onClick={() => { setMenu(null); rename(); }}><Mark />Save</button>}
+    <button aria-label="Change or clear the route" aria-haspopup="menu" aria-expanded={menu === "more"} onClick={() => toggle("more")}><svg className="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" style={{ strokeWidth:3.6 }} /></svg></button></div>
+    {menu && <Menu key={menu} onClose={() => setMenu(null)} items={menu === "saved" ? [[<Pen />, "Rename", rename], [<Icon n="close" s={20} />, "Remove from saved", () => store(mine.filter(r => r !== kept))]] : [[<Pen />, "Change route", () => onOpen(null)], [<Icon n="close" s={20} />, "Clear route", onClear]]} />}</>;
+}
+
 /* route: the one picked, or null. gone: it's been torn off, so only the edge is left */
-export function Strip({ route, gone, onOpen, onClear }) {
+export function Strip({ route, gone, onOpen, onClear, onRoute }) {
   const el = useRef(null);
   return <div className={"tear" + (gone ? " gone" : "")}>{gone && <i style={{ clipPath:LEFT }} />}
-    {route ? <div className="strip on"><Way /><span><b>{route.name}</b>About {far(route.miles)}{route.back ? ", there and back" : ""}</span><button onClick={() => onOpen(null)}>Change</button><button onClick={onClear}>Clear</button></div>
+    {route ? <Picked key={route.line} {...{ route, onOpen, onClear, onRoute }} />
       : <button ref={el} className="strip" onClick={() => onOpen(el.current)}><Words /><svg className="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>}</div>;
 }
 

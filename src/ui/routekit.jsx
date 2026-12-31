@@ -5,7 +5,7 @@ import { directionWords, isLoop, lengthOf, miles, pickRun, smooth, thereAndBack 
 import { guessRoute, pathsBy } from "../paths.js";
 import { popularNear } from "../popular.js";
 import { findNearby } from "../nearby.js";
-import { keepRoute, pathOf, readRoutes, renameRoute, writeRoutes } from "../saved.js";
+import { keepRoute, pathOf, readRoutes } from "../saved.js";
 import { skyAt } from "../sky.js";
 import { timeAt } from "../clock.js";
 import { sceneFor } from "../landmarks.jsx";
@@ -14,7 +14,7 @@ import { Icon, WindArrow } from "./icons.jsx";
 import { wantsIntro } from "./intro.jsx";
 import { Wear } from "./kit.jsx";
 import { RouteMap } from "./map.jsx";
-import { PickRoute, SavedRoute } from "./routes.jsx";
+import { PickRoute } from "./routes.jsx";
 import { far } from "./strip.jsx";
 import "../route.css";
 export { Thinking } from "./thinking.jsx";
@@ -30,9 +30,9 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
   // A saved or popular route is one line that's already right, marked fixed
   const [strokes, setStrokes] = useState(() => edit ? [{ id:1, line:pathOf(edit), path:pathOf(edit), pixel:0.0022, closed:isLoop(pathOf(edit)), fixed:true, name:edit.name }] : read("wsr_drawing") || []), [begin, setBegin] = useState(null);
   const [back, setBack] = useState(!!edit?.back), [done, setDone] = useState(false), [live, setLive] = useState(0);
-  const [mine, setSaved] = useState(readRoutes), [open, setOpen] = useState(edit); // open: the saved or popular route on show. fresh: just drawn, so changes replace it
+  const [mine] = useState(readRoutes), [open, setOpen] = useState(edit); // open: the saved or popular route on show. fresh: just drawn, so changes replace it
   const [fit, setFit] = useState(() => strokes.length ? { path:strokes.findLast(s => s.path)?.path || strokes[0].line } : null), asking = useRef(false), first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; return; } write("wsr_drawing", done ? [] : strokes); }, [strokes, done]); // once finished it's in the saved routes
+  useEffect(() => { if (first.current) { first.current = false; return; } write("wsr_drawing", strokes); }, [strokes]); // so it's still here if you come back, until it's saved or cleared
 
   // The best guess so far, then any lines drawn since, as they were drawn
   const known = strokes.findLastIndex(s => s.path);
@@ -64,18 +64,16 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
   }, [strokes, moving, done]);
   const undo = () => { if (strokes.length > 1) changed(); else setOpen(null); strokes.length ? setStrokes(s => s.slice(0, -1)) : setBegin(null); };
   const clear = () => { setStrokes([]); setBegin(null); setBack(false); setOpen(null); };
-  const store = list => { setSaved(list); writeRoutes(list); };
   const named = newest?.name || open?.name || (loop ? "My loop" : "My route");
   const think = (name, then) => { onThink(name); wantsIntro() ? setTimeout(then, 170) : then(); }; // the page changes once the runner's screen covers it
   const openRoute = r => think(r.name, () => {
-    if (newest?.path && !open) store(keepRoute(mine, { path:drawn, back:back && !loop, name:named }).list); // don't lose a drawing that isn't finished
-    write("wsr_drawing", []); onPick({ ...r, miles:r.miles || lengthOf(pathOf(r)) * (r.back ? 2 : 1) });
+    onPick({ ...r, miles:r.miles || lengthOf(pathOf(r)) * (r.back ? 2 : 1) });
   });
   const finish = () => think(open && !open.fresh ? open.name : "", () => setDone(true));
-  useEffect(() => { // finishing a drawing saves it
+  useEffect(() => { // finished. The Save button on the strip keeps it
     if (!done || waiting || drawn.length < 2) return;
     if (open && !open.fresh) { onPick(open); return; }
-    const { route, list } = keepRoute(mine, { path:drawn, back:back && !loop, name:named, id:open?.id }); store(list); onPick({ ...route, fresh:true });
+    onPick({ ...keepRoute(mine, { path:drawn, back:back && !loop, name:named, id:open?.id }).route, fresh:true });
   }, [done, waiting]);
   const pen = done || loop ? null : drawn.at(-1) || begin; // your location only centers the map: the run starts where you tap
   const parts = useMemo(() => path.length > 1 ? [{ path, feel:"calm" }] : [], [path]);
@@ -118,8 +116,8 @@ export function Picker({ wait, place, edit, onThink, onPick }) {
 }
 
 /* The main page once a route is picked. strip: the bottom of the bib. weather: null while it loads. end: the page's own last lines */
-export function RouteDay({ route, view, weather, problem, location, settings, strip, end, onAgain, onTomorrow, onRoute }) {
-  const [mine, setSaved] = useState(readRoutes), store = list => { setSaved(list); writeRoutes(list); }, unit = settings.tempUnit || "F", pace = settings.pace;
+export function RouteDay({ route, view, weather, problem, location, settings, strip, end, onAgain, onTomorrow }) {
+  const unit = settings.tempUnit || "F", pace = settings.pace;
   const drawn = useMemo(() => pathOf(route), [route.line]), loop = isLoop(drawn), back = !!route.back && !loop, path = useMemo(() => back ? thereAndBack(drawn) : drawn, [drawn, back]), total = lengthOf(path), open = route;
   const day = weather?.[view], now = view === "today" && weather ? Math.floor(timeAt(new Date(), weather.tz) * 60) / 60 : null;
   const pick = useMemo(() => day && pickRun(path, day.hours, { pace, now, sunTimes:day.sunTimes, daylightOnly:!!settings.daylightOnly, loop:loop && !route.note }), [day, path, pace, now, settings.daylightOnly, route.note]), best = pick?.best;
@@ -163,9 +161,7 @@ export function RouteDay({ route, view, weather, problem, location, settings, st
     <section className="card"><h2>Sun and light</h2><p>{light(best, day.sunTimes)}</p></section>
     {best.dealBreakers.length > 0 && <p className="note alone"><b>Careful:</b> {best.dealBreakers.map(d => DEAL_BREAKERS[d].label).join(", ")}.</p>}
     <Wear best={best} unit={unit} />
-    {!open.popular && !open.near && <SavedRoute key={open.id} route={open} kept={mine.some(r => r.id === open.id)} onKeep={() => store(keepRoute(mine, { path:drawn, back, name:open.name }).list)} onRemove={() => store(mine.filter(r => r.id !== open.id))}
-      onRename={name => { const list = renameRoute(mine, open.id, name); store(list); onRoute({ ...open, name:list.find(r => r.id === open.id).name }); }} />}
-    <footer className="about"><p>{open.near ? "This place comes from map data, not from a list of where people run, so check that the way looks right to you. " : open.popular ? "" : "The route is a best guess from your drawing. "}The distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
+    <footer className="about"><p>{open.near || open.from === "near" ? "This place comes from map data, not from a list of where people run, so check that the way looks right to you. " : open.popular || open.from ? "" : "The route is a best guess from your drawing. "}The distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
       <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href={pathsBy()[1]}>{pathsBy()[0]}</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>
     {end}
   </div>;

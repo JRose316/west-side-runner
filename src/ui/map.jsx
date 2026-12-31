@@ -131,7 +131,7 @@ export function RouteMap({ wait, center, count, parts, start, pen, fit, whole, h
   const showAll = path => {
     if (!path?.length) return;
     const b = path.reduce((b, [lat, lon]) => b.extend([lon, lat]), new maplibre.LngLatBounds());
-    map.current.fitBounds(b, { padding:{ top:78, bottom:40, left:46, right:64 }, maxZoom:15, duration:600 });
+    map.current.fitBounds(b, { padding:{ top:78, bottom:(map.current.getContainer().querySelector(".maplibregl-ctrl-attrib")?.offsetHeight || 20) + 30, left:46, right:64 }, maxZoom:15, duration:600 });
   };
   useEffect(() => { if (ready && fit) { map.current.resize(); if (fit.home) map.current.jumpTo({ center:[center.lon, center.lat], zoom:14 }); else showAll(fit.path); } }, [fit, ready]);
   useEffect(() => { if (map.current) map.current.jumpTo({ center:[center.lon, center.lat] }); }, [center.lat, center.lon]);

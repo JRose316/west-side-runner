@@ -6,7 +6,7 @@ import { dayAt, dayLabel, sameClock, timeAt } from "./clock.js";
 import { sunNow } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
 import { kept, updateIfNew } from "./update.js";
-import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
+import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getNow, getOutfit, getWhyExplainer, isTodayOver, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
 import { Logo, Track } from "./ui/art.jsx";
 import { Bib, BigNumber, WindowNumber } from "./ui/bib.jsx";
 import { Clothes } from "./ui/kit.jsx";
@@ -57,11 +57,18 @@ export default function App() {
   }, [isDark, track]);
 
   // ─── Forecast ───
+  // Open on Tomorrow once there's no run left today. After an update, stay on the tab you were on
+  const daylight = useRef(false), stay = useRef(!!kept?.view); daylight.current = settings.daylightOnly;
+  const open = useCallback(forecast => {
+    setWeather(forecast); setPhase("ready");
+    if (!stay.current) setView(isTodayOver(forecast, daylight.current) ? "tomorrow" : "today");
+    stay.current = false;
+  }, []);
   const loadWeather = useCallback(async (loc, apiKey) => {
     setPhase("loading"); setLoadError("");
     try {
       const live = await fetchLiveWeather(loc, apiKey);
-      setWeather(live); setPhase("ready");
+      open(live);
       // Remember the place's time zone, for when a forecast can't be loaded
       const saved = read(localStorage, "wsr_loc");
       if (live.tz && saved && saved.lat === loc.lat && saved.lon === loc.lon && saved.tz !== live.tz) {
@@ -71,9 +78,9 @@ export default function App() {
     }
     catch (err) {
       if (err.refused) { setLoadError("The weather services aren't answering right now. Try again in a few minutes."); setPhase("error"); return; }
-      setWeather(seasonal(loc)); setPhase("ready");
+      open(seasonal(loc));
     }
-  }, []);
+  }, [open]);
 
   // Start: use the saved place and settings, or ask where you are
   useEffect(() => {
@@ -104,8 +111,12 @@ export default function App() {
       fetchLiveWeather(location, key).then(setWeather).catch(() => {});
     };
     const timer = setInterval(check, 60000);
-    document.addEventListener("visibilitychange", check);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+    const back = () => {
+      if (document.visibilityState === "visible" && isTodayOver(weather, daylight.current)) setView("tomorrow");
+      check();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   }, [phase, weather, location, tz, key, loadWeather]);
 
   // Coming back to the app: load the newest version if there is one, but not while Settings is open
@@ -157,7 +168,7 @@ export default function App() {
     <main><header><Logo /></header>
       <section className="card message"><h2>Couldn't load the forecast</h2><p>{loadError}</p>
         <button className="main" onClick={() => loadWeather(location || DEFAULT_LOC, key)}>Try again</button>
-        <button className="link" onClick={() => { setWeather(seasonal(location || DEFAULT_LOC)); setPhase("ready"); }}>Use seasonal estimates instead</button>
+        <button className="link" onClick={() => open(seasonal(location || DEFAULT_LOC))}>Use seasonal estimates instead</button>
         <small>Seasonal estimates are typical numbers for this time of year, not today's weather.</small>
       </section></main>
   );
@@ -217,6 +228,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
   }
 
   const back = best.start + Math.round(settings.distance * settings.pace / 60) / 60;
+  const going = getNow(windows, best, now);
   const pace = `${Math.floor(settings.pace / 60)}:${String(settings.pace % 60).padStart(2, "0")}`;
   const mph = v => v == null ? "–" : `${v} mph`;
   const dir = getDirection(best.wd, best.w), outfit = getOutfit(best);
@@ -234,6 +246,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
       <WindowNumber start={best.start} end={best.end} />
       <div className="score"><div className={"badge " + quality(best.score)}><b>{best.score}</b><span>{scoreWord(best.score)}</span></div>
         <p><b>Back by {clockText(back)}</b>{settings.distance} {settings.distance === 1 ? "mile" : "miles"} at {pace} per mile</p></div>
+      {going && <div className="score going"><div className={"badge line " + quality(going.score)}>{going.isBest ? <b>NOW</b> : <><b>{going.score}</b><span>{scoreWord(going.score)}</span></>}</div><p><b>{going.headline}</b>{going.detail}</p></div>}
       <div className={"tags" + (blows ? " blows" : "")}>
         {tags.map(([icon, name, value, s]) => <div key={name}><span className="icons"><Icon n={icon} className={quality(s)} />{blows && (icon === "wind" || icon === "gust") && <WindArrow from={best.wd} />}</span><b>{value}</b><span>{name}</span></div>)}
         {blows && <p>From the {compassWord(best.wd)}</p>}
@@ -260,7 +273,7 @@ function Why({ best, unit }) {
     ["Dew point", dewWord(best.dew), "dewPoint"], ["Air", airWord(best.aqi), "aqi"], ["Sun strength", best.u >= 8 ? "Very high" : best.u >= 6 ? "High" : best.u >= 3 ? "Medium" : "Low", "uv"],
   ];
   return (
-    <section className="card"><h2>Why this time</h2><p>{getWhyExplainer(best, best)}</p>
+    <section className="card"><h2>Why this time</h2><p>{getWhyExplainer(best, best, unit)}</p>
       <ul className="factors">{rows.map(([name, value, k]) => <li key={k}><span>{name}</span><i><u className={quality(best.bd[k])} style={{ width:`${best.bd[k] ?? 0}%` }} /></i><b>{value}</b></li>)}</ul>
     </section>
   );

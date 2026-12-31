@@ -3,6 +3,7 @@
 
 import { askOpenStreetMap } from "./places.js";
 import { feelsLike } from "./forecast.js";
+import { dayLabel } from "./clock.js";
 import { sunTimes } from "./sun.js";
 
 // ─── Words and numbers ─────────────────────────────────────────────────────────
@@ -125,8 +126,10 @@ const SEA = {
   11:{base:41,sw:7,rain:.35,wind:13,hum:63,uv:2,prev:315,aqi:35},
 };
 function seededRand(seed){let s=seed;return()=>{s=(s*1664525+1013904223)&0xffffffff;return(s>>>0)/0xffffffff;};}
-export function makeFallbackDay(date,{lat,lon}){
-  const m=SEA[date.getMonth()],rand=seededRand(date.getFullYear()*10000+date.getMonth()*100+date.getDate());
+// day is a date like "2026-12-30"
+export function makeFallbackDay(day,{lat,lon,tz}){
+  const [year,month,dayOfMonth]=day.split("-").map(Number);
+  const m=SEA[month-1],rand=seededRand(year*10000+(month-1)*100+dayOfMonth);
   const isR=rand()<m.rain,ri=isR?0.4+rand()*0.6:0,wm=0.7+rand()*0.6,to=(rand()-0.5)*m.sw*2;
   const wd=Math.round((m.prev+(rand()-0.5)*90+360)%360),aqO=(rand()-0.5)*20;
   const hours=Array.from({length:19},(_,i)=>{
@@ -139,8 +142,7 @@ export function makeFallbackDay(date,{lat,lon}){
     const aqi=Math.max(0,Math.round(m.aqi+aqO+(hr>=12&&hr<=17?10:0)));
     return{hr,t:temp,feels:Math.round(feelsLike(temp,wind)),dew:Math.round(temp-(100-hum)*0.36),p:Math.round(Math.max(0,Math.min(95,rc))),w:wind,gust:Math.round(wind*1.5),wd,h:hum,u:uv,aqi};
   });
-  const fmtL=d=>d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
-  return{label:fmtL(date),hours,sunTimes:sunTimes(date,lat,lon)};
+  return{label:dayLabel(day),hours,sunTimes:sunTimes(day,lat,lon,tz)};
 }
 
 // ─── Location name ─────────────────────────────────────────────────────────────

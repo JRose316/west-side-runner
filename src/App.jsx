@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { pickWindow, DEAL_BREAKERS } from "./scoring.js";
 import { fetchLiveWeather } from "./forecast.js";
 import { skyAt } from "./sky.js";
-import { sunTimes } from "./sun.js";
+import { dayAt, dayLabel, sameClock, timeAt } from "./clock.js";
+import { sunNow } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
 import { kept, updateIfNew } from "./update.js";
 import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getOutfit, getWhyExplainer, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
@@ -15,14 +16,13 @@ import { Intro, wantsIntro } from "./ui/intro.jsx";
 import { Settings, TRACKS } from "./ui/settings.jsx";
 import { Welcome } from "./ui/welcome.jsx";
 
-const DEFAULT_LOC = { lat:40.794, lon:-73.9916, name:"Upper West Side, NYC" };
+const DEFAULT_LOC = { lat:40.794, lon:-73.9916, tz:"America/New_York", name:"Upper West Side, NYC" };
 const DEFAULT_SETTINGS = { distance:5.0, pace:540, apiKey:"ENu4XXZ57XWQUSkwSQ1iYw7waGmDXhWV", daylightOnly:false, tempUnit:"F", theme:"auto", track:"sunset" };
 const TOP_COLOR = { sunset:["#3b78d6","#0b1238"], forest:["#23965f","#0f4a30"], ocean:["#2f7fd0","#0b2c52"], ember:["#c8453a","#4e1414"], blaze:["#d96a2b","#57260d"], storm:["#7a4cc4","#2a1650"] };
 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };
 const write = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch {} };
-const dayName = d => d.toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" });
-const seasonal = loc => { const now = new Date(), tom = new Date(now); tom.setDate(now.getDate() + 1); return { isLive:false, today:makeFallbackDay(now, loc), tomorrow:makeFallbackDay(tom, loc) }; };
+const seasonal = loc => { const day = plus => makeFallbackDay(dayAt(new Date(), loc.tz, plus), loc); return { isLive:false, tz:loc.tz, today:day(0), tomorrow:day(1) }; };
 const quality = s => s == null ? "" : s >= 65 ? "" : s >= 45 ? "fair" : "bad";
 
 export default function App() {
@@ -40,13 +40,15 @@ export default function App() {
   const lastTry = useRef(0); // when we last tried a background refresh
   const key = settings.apiKey || DEFAULT_SETTINGS.apiKey;
 
+  const tz = weather?.tz || (location || DEFAULT_LOC).tz; // the clock where the run is, not the phone's
+
   // ─── Theme: Auto goes dark between sunset and sunrise ───
   const isDark = useMemo(() => {
     if (settings.theme === "dark") return true;
     if (settings.theme === "light") return false;
-    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, sun = sunTimes(now, (location || DEFAULT_LOC).lat, (location || DEFAULT_LOC).lon);
+    const now = new Date(), place = { ...(location || DEFAULT_LOC), tz }, h = timeAt(now, tz), sun = sunNow(now, place);
     return h < sun.sunrise || h >= sun.sunset;
-  }, [settings.theme, location, weather, clock]);
+  }, [settings.theme, location, tz, weather, clock]);
   const track = TRACKS[settings.track] ? settings.track : "sunset";
   useEffect(() => {
     const root = document.documentElement, color = TOP_COLOR[track][isDark ? 1 : 0];
@@ -57,7 +59,16 @@ export default function App() {
   // ─── Forecast ───
   const loadWeather = useCallback(async (loc, apiKey) => {
     setPhase("loading"); setLoadError("");
-    try { setWeather(await fetchLiveWeather(loc.lat, loc.lon, apiKey)); setPhase("ready"); }
+    try {
+      const live = await fetchLiveWeather(loc, apiKey);
+      setWeather(live); setPhase("ready");
+      // Remember the place's time zone, for when a forecast can't be loaded
+      const saved = read(localStorage, "wsr_loc");
+      if (live.tz && saved && saved.lat === loc.lat && saved.lon === loc.lon && saved.tz !== live.tz) {
+        write(localStorage, "wsr_loc", { ...saved, tz:live.tz });
+        setLocation(now => now && now.lat === loc.lat && now.lon === loc.lon ? { ...now, tz:live.tz } : now);
+      }
+    }
     catch (err) {
       if (err.refused) { setLoadError("The weather services aren't answering right now. Try again in a few minutes."); setPhase("error"); return; }
       setWeather(seasonal(loc)); setPhase("ready");
@@ -73,8 +84,9 @@ export default function App() {
       // Places saved before the landmarks came along don't say which state or country they're in, so look that up once
       if (!place.country) getLocationName(place.lat, place.lon).then(({ region, country }) => {
         if (!country) return;
-        const full = { ...place, region, country };
-        setLocation(now => now === place ? full : now); write(localStorage, "wsr_loc", full);
+        const here = p => p && p.lat === place.lat && p.lon === place.lon, saved = read(localStorage, "wsr_loc");
+        setLocation(now => here(now) ? { ...now, region, country } : now);
+        if (here(saved)) write(localStorage, "wsr_loc", { ...saved, region, country });
       });
     }
     else setPhase("location");
@@ -86,15 +98,15 @@ export default function App() {
     const check = () => {
       if (document.visibilityState !== "visible") return;
       setClock(c => c + 1);
-      if (weather.today.label !== dayName(new Date())) { loadWeather(location, key); return; }
+      if (weather.today.label !== dayLabel(dayAt(new Date(), tz))) { loadWeather(location, key); return; }
       if (Date.now() - (weather.fetchedAt || 0) < 30 * 60000 || Date.now() - lastTry.current < 5 * 60000) return;
       lastTry.current = Date.now();
-      fetchLiveWeather(location.lat, location.lon, key).then(setWeather).catch(() => {});
+      fetchLiveWeather(location, key).then(setWeather).catch(() => {});
     };
     const timer = setInterval(check, 60000);
     document.addEventListener("visibilitychange", check);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
-  }, [phase, weather, location, key, loadWeather]);
+  }, [phase, weather, location, tz, key, loadWeather]);
 
   // Coming back to the app: load the newest version if there is one, but not while Settings is open
   const now = useRef(); now.current = { view, showSettings };
@@ -109,7 +121,7 @@ export default function App() {
     const at = location || DEFAULT_LOC;
     update();
     setRefreshing(true);
-    fetchLiveWeather(at.lat, at.lon, key).then(setWeather).catch(() => {}).finally(() => setRefreshing(false));
+    fetchLiveWeather(at, key).then(setWeather).catch(() => {}).finally(() => setRefreshing(false));
   }, [location, key, update]);
   const pull = usePull(phase === "ready" && !refreshing && !showSettings, refresh);
 
@@ -152,7 +164,7 @@ export default function App() {
   else page = (
     <main style={{ transform:pull.distance || refreshing ? `translateY(${refreshing ? 54 : Math.min(pull.distance * 0.5, 60)}px)` : undefined, transition:pull.distance ? "none" : undefined }}>
       <header>
-        <div><Logo /><p>{location?.name || "Finding you"}{weather && phase === "ready" && <span className={weather.isLive ? "live" : "guess"}>{weather.isLive ? "Live" : "Estimate, not live"}</span>}</p></div>
+        <div><Logo /><p>{location?.name || "Finding you"}{weather && phase === "ready" && <span className={weather.isLive ? "live" : "guess"}>{weather.isLive ? "Live" : "Estimate, not live"}</span>}{weather && phase === "ready" && !sameClock(tz) && <span className="there">{clockText(timeAt(new Date(), tz))} there now</span>}</p></div>
         <button className="gear" aria-label="Settings" onClick={() => setShowSettings(true)}><Icon n="sliders" s={26} /></button>
       </header>
       <div className="days" data-at={view}>
@@ -179,7 +191,7 @@ export default function App() {
 function Day({ view, weather, location, settings, onTomorrow }) {
   const day = weather[view], sun = day.sunTimes, unit = settings.tempUnit || "F";
   // For today: only windows that start from now on
-  const clock = new Date(), now = view === "today" ? clock.getHours() + clock.getMinutes() / 60 : null;
+  const now = view === "today" ? timeAt(new Date(), weather.tz) : null;
   const { hours, windows, top, best } = pickWindow(day.hours || [], { now, sunTimes:sun, daylightOnly:settings.daylightOnly });
   const left = hours.filter(h => h.hr >= 5 && h.hr <= 22 && (now === null || h.hr + 1 > Math.ceil(now * 4) / 4));
   const scene = useMemo(() => sceneFor(location), [location]);

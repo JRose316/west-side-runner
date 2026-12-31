@@ -21,7 +21,7 @@ const EDGE = 44, CLOSE = 30; // pixels: how near the edge the map starts to slid
 /* The map. There are no modes: drag the yellow dot to draw, drag anywhere else to move the map, and two fingers always zoom.
    parts: [{ path, feel }] to show, start: where the run begins, pen: where the yellow dot is, or null to hide it
    onDraw(points, { closed, pixel }): a finished line, onStart(point): a tap to begin somewhere else, onLength(miles): while drawing
-   fit: { path } to bring into view, count: how many lines are drawn, hint: what to do next */
+   fit: { path } to bring into view, or { home:true } to go back to where you are, count: how many lines are drawn, hint: what to do next */
 export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, onDraw, onStart, onLength }) {
   const box = useRef(null), map = useRef(null), dot = useRef(null), handle = useRef(null), latest = useRef({}), busy = useRef(false), had = useRef(count);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [lost, setLost] = useState(false);
@@ -125,7 +125,7 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, o
     const b = path.reduce((b, [lat, lon]) => b.extend([lon, lat]), new maplibre.LngLatBounds());
     map.current.fitBounds(b, { padding:{ top:78, bottom:40, left:46, right:64 }, maxZoom:15, duration:600 });
   };
-  useEffect(() => { if (ready && fit) { map.current.resize(); showAll(fit.path); } }, [fit, ready]);
+  useEffect(() => { if (ready && fit) { map.current.resize(); if (fit.home) map.current.jumpTo({ center:[center.lon, center.lat], zoom:14 }); else showAll(fit.path); } }, [fit, ready]);
   useEffect(() => { if (map.current) map.current.jumpTo({ center:[center.lon, center.lat] }); }, [center.lat, center.lon]);
 
   return <div className="map"><div ref={box} className="canvas" />

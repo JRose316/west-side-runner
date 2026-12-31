@@ -33,6 +33,13 @@ export function decode(text) {
   return points;
 }
 
+export function encode(points) {
+  let text = "", lat = 0, lon = 0;
+  const add = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { text += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } text += String.fromCharCode(v + 63); };
+  for (const [a, b] of points) { const y = Math.round(a * 1e6), x = Math.round(b * 1e6); add(y - lat); add(x - lon); lat = y; lon = x; }
+  return text;
+}
+
 // Out and straight back again along the same path, like a wrong turn into a side street
 export function withoutSpurs(path, longest = 0.12) {
   const out = [...path];
@@ -79,10 +86,18 @@ function misfit(path, drawn) {
   return (mean(off) + mean(missed)) / 2 / METER + 0.2 * turns / lengthOf(path) + 300 * Math.max(0, lengthOf(path) / lengthOf(drawn) - 1.05);
 }
 
-/* The best guess at the route a drawing means, or null if there's nothing like it nearby.
+// A name from the street or path most of the route is on, leaving out highway numbers
+export function nameOf(steps, loop) {
+  const long = {};
+  for (const { street_names, length } of steps) { const name = street_names?.find(n => !/^[A-Z]{1,3}[ -]?\d/.test(n)); if (name) long[name] = (long[name] || 0) + length; }
+  const [name] = Object.entries(long).sort((a, b) => b[1] - a[1])[0] || [];
+  return name ? name + (loop && !/loop|track/i.test(name) ? " loop" : "") : null;
+}
+
+/* The best guess at the route a drawing means, as { path, name }, or null if there's nothing like it nearby.
    lines: [{ path, pixel }], one for each time the finger was down. pixel is how many miles one dot on the screen covered:
-   drawn from far out, a line is rougher, so there's more room to look around. loop: it ends where it starts */
-export async function guessRoute(lines, loop) {
+   drawn from far out, a line is rougher, so there's more room to look around. home: the point it comes back to, for a loop. joined: it carries on from a route already found */
+export async function guessRoute(lines, { home = null, joined = false } = {}) {
   const drawn = lines.flatMap(l => l.path), long = lengthOf(drawn);
   let best = null;
   for (const [loose, check] of [[1, false], [1, true], [0.6, true]]) { // if the first guess strays, leave out places in the water, then follow the drawing more closely
@@ -91,24 +106,26 @@ export async function guessRoute(lines, loop) {
         const near = Math.max(35, Math.min(190, pixel / METER * 25 * loose));
         return keyPoints(path, Math.max(0.03, pixel * 32 * loose), 2.4 * loose).slice(i ? 1 : 0).map(p => ({ p, near }));
       });
-      if (loop) stops[stops.length - 1] = stops[0];
+      if (home) stops[stops.length - 1] = { ...stops.at(-1), p:home };
       if (check) { const all = stops.length; stops = await onLand(stops); if (loose === 1 && stops.length === all) continue; }
-      let path = [];
+      let path = [], steps = [];
       for (let at = 0; at < stops.length - 1; at += MOST - 1) { // long routes take more than one request, each starting where the last one ended
         const some = stops.slice(at, at + MOST), end = i => !i || i === some.length - 1;
-        const found = lineOf(await ask("route", { costing:"pedestrian", directions_type:"none",
+        const data = await ask("route", { costing:"pedestrian", directions_type:"maneuvers",
           // It counts turns as extra walking, so it stays on one street or path where it can. Runners can go either way on a one-way street
           costing_options:{ pedestrian:{ maneuver_penalty:60, walkway_factor:1, alley_factor:5, driveway_factor:8, step_penalty:60, use_ferry:0, ignore_oneways:true } },
-          locations:some.map(({ p, near }, i) => { const [lat, lon] = !i && path.length ? path.at(-1) : p; return { lat, lon, type:end(i) ? "break" : "via", radius:end(i) ? (loop || path.length ? 0 : Math.round(near * 0.4)) : Math.round(near), rank_candidates:false }; }) }));
+          locations:some.map(({ p, near }, i) => { const [lat, lon] = !i && path.length ? path.at(-1) : p; return { lat, lon, type:end(i) ? "break" : "via", radius:end(i) ? (home || path.length || (joined && !i) ? 0 : Math.round(near * 0.4)) : Math.round(near), rank_candidates:false }; }) }), found = lineOf(data);
+        if (data.trip.summary?.has_ferry) throw new Error("it took a ferry");
+        steps.push(...data.trip.legs.flatMap(l => l.maneuvers || []));
         path = [...path, ...found.slice(path.length ? 1 : 0)];
       }
       const room = Math.max(...stops.map(s => s.near));
       path = withoutSpurs(path, Math.max(0.12, Math.min(room * 4 * METER, long * 0.15))); // such as out along a pier and back
       const length = lengthOf(path), score = misfit(path, drawn);
-      if (length < long * 0.65 || length > long * 1.5 + 0.15 || miles(path[0], drawn[0]) > 0.3 || miles(path.at(-1), loop ? drawn[0] : drawn.at(-1)) > 0.3) continue;
-      if (!best || score < best.score) best = { path, score };
+      if (length < long * 0.65 || length > long * 1.5 + 0.15 || miles(path[0], drawn[0]) > 0.3 || miles(path.at(-1), home || drawn.at(-1)) > 0.3) continue;
+      if (!best || score < best.score) best = { path, score, name:nameOf(steps, !!home && !joined) };
       if (score < room * 0.6 + 40) break; // a good fit
     } catch (err) { console.warn("Guessing the route didn't work:", err.message); if (/time|fetch|429|abort/i.test(err.message)) break; }
   }
-  return best?.path || null;
+  return best && { path:best.path, name:best.name };
 }

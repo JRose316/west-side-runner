@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, piecesOf, smooth, sunAt, thereAndBack } from "../src/route.js";
-import { decode, keyPoints, withoutSpurs } from "../src/paths.js";
+import { decode, encode, keyPoints, nameOf, withoutSpurs } from "../src/paths.js";
+import { keepRoute, pathOf, renameRoute } from "../src/saved.js";
+import { popularNear } from "../src/popular.js";
 
 const nice = { t:55, feels:55, dew:40, h:50, p:0, rainRate:0, w:14, gust:18, wd:0, u:1, aqi:30, cloud:100 };
 const day = (change = () => ({}), date = "2026-12-31T05:00:00Z") => Array.from({ length:25 }, (_, hr) => ({ hr, date:new Date(Date.parse(date) + hr * 36e5), ...nice, ...change(hr) }));
@@ -88,4 +90,23 @@ test("reading paths, and finding the corners of a rough drawing", () => {
   const corners = keyPoints([square[0], ...rough.slice(1)], 0.15);
   for (const c of square) assert.ok(corners.some(p => lengthOf([p, c]) < 0.12), `no stop near the corner ${c}`);
   assert.ok(corners.length <= 9);
+});
+
+test("saved routes: no doubles, names stick, and changing a fresh one replaces it", () => {
+  assert.deepEqual(decode(encode(square)), square);
+  let { route:a, list } = keepRoute([], { path:north, name:"Broadway" }, 1);
+  assert.deepEqual(pathOf(a), north); assert.equal(a.name, "Broadway");
+  ({ list } = keepRoute(list, { path:square, name:"Park loop" }, 2)); assert.equal(list.length, 2);
+  list = renameRoute(list, a.id, "  Morning   run "); list = renameRoute(list, a.id, "   ");
+  ({ list } = keepRoute(list, { path:north, name:"Broadway" }, 3)); assert.deepEqual(list.map(r => r.name), ["Morning run", "Park loop"]);
+  ({ list } = keepRoute(list, { path:[...north, [40.82, -73.98]], name:"Broadway", id:a.id }, 4)); assert.deepEqual(list.map(r => r.name), ["Morning run", "Park loop"]);
+  ({ list } = keepRoute(list, { path:north, back:true, name:"Broadway" }, 5)); assert.equal(list.length, 3); assert.ok(Math.abs(list[0].miles - 2 * lengthOf(north)) < 1e-9);
+  assert.equal(nameOf([{ street_names:["NY 9A", "West Street"], length:2 }, { street_names:["Broadway"], length:1 }, { length:5 }], true), "West Street loop");
+});
+
+test("popular routes are the right length, and only offered nearby", () => {
+  const { city, routes } = popularNear({ lat:40.79, lon:-73.98 }), long = Object.fromEntries(routes.map(r => [r.id, lengthOf(pathOf(r))]));
+  assert.equal(city, "New York"); assert.equal(popularNear({ lat:41.88, lon:-87.63 }), null);
+  for (const [id, want] of [["reservoir", 1.58], ["parkfull", 6.1], ["prospect", 3.36]]) assert.ok(Math.abs(long[id] - want) < 0.06, `${id} is ${long[id]}`);
+  assert.ok(isLoop(pathOf(routes[0])) && !isClockwise(pathOf(routes[0])), "the reservoir goes counterclockwise");
 });

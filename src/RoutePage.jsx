@@ -4,6 +4,8 @@ import { getLocationName, clockText, compassWord, degrees, scoreWord } from "./r
 import { DEAL_BREAKERS } from "./scoring.js";
 import { directionWords, isLoop, lengthOf, miles, pickRun, smooth, thereAndBack } from "./route.js";
 import { guessRoute } from "./paths.js";
+import { popularNear } from "./popular.js";
+import { keepRoute, pathOf, readRoutes, renameRoute, writeRoutes } from "./saved.js";
 import { skyAt } from "./sky.js";
 import { sunNow } from "./sun.js";
 import { timeAt } from "./clock.js";
@@ -12,6 +14,7 @@ import { Logo, Track } from "./ui/art.jsx";
 import { Bib, WindowNumber } from "./ui/bib.jsx";
 import { Icon, WindArrow } from "./ui/icons.jsx";
 import { RouteMap } from "./ui/map.jsx";
+import { PickRoute, SavedRoute } from "./ui/routes.jsx";
 import { Welcome } from "./ui/welcome.jsx";
 import { Wheel } from "./ui/wheel.jsx";
 
@@ -29,12 +32,14 @@ export default function RoutePage() {
   const saved = useMemo(() => read("wsr_settings") || {}, []);
   const [place, setPlace] = useState(() => read("wsr_loc"));
   const [pace, setPace] = useState(saved.pace >= 60 ? saved.pace : 540);
-  // Each line drawn: { id, line, pixel, closed, path }. path is the best guess at the whole route up to and including this line
+  // Each line drawn: { id, line, pixel, closed, path, name }. path is the best guess at the whole route up to and including this line.
+  // A saved or popular route is one line that's already right, marked fixed
   const [strokes, setStrokes] = useState(() => read("wsr_drawing") || []), [begin, setBegin] = useState(null);
   const [back, setBack] = useState(false), [done, setDone] = useState(false), [live, setLive] = useState(0);
+  const [mine, setSaved] = useState(readRoutes), [open, setOpen] = useState(null); // open: the saved or popular route on show. fresh: just drawn, so changes replace it
   const [view, setView] = useState("today"), [weather, setWeather] = useState(null), [problem, setProblem] = useState("");
   const [fit, setFit] = useState(() => strokes.length ? { path:strokes.findLast(s => s.path)?.path || strokes[0].line } : null), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
-  const unit = saved.tempUnit || "F", asking = useRef(false), results = useRef(null);
+  const unit = saved.tempUnit || "F", asking = useRef(false), results = useRef(null), [shows, setShows] = useState(0);
 
   // The same light or dark look as the main page
   useEffect(() => {
@@ -43,7 +48,7 @@ export default function RoutePage() {
     document.documentElement.dataset.track = saved.track || "sunset";
   }, [place, weather, clock]);
   useEffect(() => { const t = setInterval(() => setClock(c => c + 1), 60000); return () => clearInterval(t); }, []);
-  useEffect(() => write("wsr_drawing", strokes), [strokes]);
+  useEffect(() => write("wsr_drawing", done ? [] : strokes), [strokes, done]); // once finished it's in the saved routes
 
   // ─── The route ───
   // The best guess so far, then any lines drawn since, as they were drawn
@@ -51,7 +56,9 @@ export default function RoutePage() {
   const drawn = useMemo(() => [...(strokes[known]?.path || []), ...strokes.slice(known + 1).flatMap(s => s.line)], [strokes]);
   const loop = isLoop(drawn), path = useMemo(() => back && !loop && drawn.length > 1 ? thereAndBack(drawn) : drawn, [drawn, back, loop]);
   const total = lengthOf(path), newest = strokes.at(-1), waiting = !!newest && !newest.path;
+  const changed = () => { if (open && !open.fresh) setOpen(null); }; // a changed copy of a saved route becomes a new one
   const draw = (raw, { closed, pixel }) => {
+    changed();
     closed = closed && lengthOf(drawn) + lengthOf(raw) > 0.3;
     if (closed) raw = [...raw, strokes[0]?.line[0] || raw[0]];
     setStrokes(s => [...s, { id:Date.now() + Math.random(), line:smooth(raw, Math.max(0.01, pixel * 8)), pixel, closed }]); // a point about every 8 dots on the screen
@@ -60,16 +67,27 @@ export default function RoutePage() {
   useEffect(() => {
     if (!waiting || asking.current) return;
     asking.current = true;
-    guessRoute(strokes.map(s => ({ path:s.line, pixel:s.pixel })), newest.closed).then(found => {
+    const fixed = strokes[0].fixed ? strokes[0].path : null, lines = strokes.slice(fixed ? 1 : 0).map(s => ({ path:s.line, pixel:s.pixel }));
+    guessRoute(lines, { home:newest.closed ? (fixed || strokes[0].line)[0] : null, joined:!!fixed }).then(found => {
       asking.current = false;
-      setStrokes(all => all.map(s => s.id === newest.id ? { ...s, path:found || strokes.flatMap(s => s.line) } : { ...s })); // nothing like it nearby: use the drawing
+      setStrokes(all => all.map(s => s.id === newest.id ? { ...s, name:found?.name, path:found ? [...(fixed || []), ...found.path] : strokes.flatMap(s => s.line) } : { ...s })); // nothing like it nearby: use the drawing
     });
   }, [strokes]);
-  const undo = () => strokes.length ? setStrokes(s => s.slice(0, -1)) : setBegin(null);
-  const clear = () => { setStrokes([]); setBegin(null); setBack(false); };
+  const undo = () => { if (strokes.length > 1) changed(); else setOpen(null); strokes.length ? setStrokes(s => s.slice(0, -1)) : setBegin(null); };
+  const clear = () => { setStrokes([]); setBegin(null); setBack(false); setOpen(null); };
+  const store = list => { setSaved(list); writeRoutes(list); };
+  const keep = (id, name = newest.name || open?.name || (loop ? "My loop" : "My route")) => { const { route, list } = keepRoute(mine, { path:drawn, back:back && !loop, name, id }); store(list); setOpen({ ...route, fresh:true }); };
+  const openRoute = r => {
+    const path = pathOf(r);
+    setStrokes([{ id:Date.now() + Math.random(), line:path, path, pixel:0.0022, closed:isLoop(path), fixed:true, name:r.name }]);
+    setBegin(null); setBack(!!r.back); setOpen(r); setDone(true); setFit({ path }); setShows(n => n + 1);
+  };
+  const startOver = () => { clear(); setDone(false); setFit({ home:true }); scrollTo({ top:0, behavior:"smooth" }); };
   const finish = () => { setDone(true); setFit({ path:drawn }); };
   const change = () => { setDone(false); setFit({ path:drawn }); scrollTo({ top:0, behavior:"smooth" }); };
-  useEffect(() => { if (done && !waiting) results.current?.scrollIntoView({ behavior:"smooth", block:"start" }); }, [done, !waiting]);
+  const ended = done && !waiting;
+  useEffect(() => { if (ended) results.current?.scrollIntoView({ behavior:"smooth", block:"start" }); }, [ended, shows]);
+  useEffect(() => { if (ended && drawn.length > 1 && (!open || open.fresh)) keep(open?.id); }, [ended]); // finishing a drawing saves it
   const pen = done || loop ? null : drawn.at(-1) || begin; // your location only centers the map: the run starts where you tap
 
   // ─── The forecast, for where the route is ───
@@ -86,7 +104,7 @@ export default function RoutePage() {
   const day = weather?.[view];
   const settled = done && !waiting && path.length > 1;
   const picks = useMemo(() => Object.fromEntries(!settled || !weather ? [] : ["today", "tomorrow"].map(id => [id,
-    pickRun(path, weather[id].hours, { pace, now:id === "today" ? timeAt(new Date(), weather.tz) : null, sunTimes:weather[id].sunTimes, daylightOnly:!!saved.daylightOnly, loop })])), [settled, weather, path, pace, clock]);
+    pickRun(path, weather[id].hours, { pace, now:id === "today" ? timeAt(new Date(), weather.tz) : null, sunTimes:weather[id].sunTimes, daylightOnly:!!saved.daylightOnly, loop:loop && !open?.note })])), [settled, weather, path, pace, clock, open?.note]);
   const pick = picks[view], best = pick?.best;
 
   // Color the route by the wind you'd feel at the best time. Neighboring pieces that feel the same are joined
@@ -97,11 +115,12 @@ export default function RoutePage() {
     return back && !pick.loop ? list.filter((_, i) => list.slice(0, i + 1).reduce((n, p) => n + lengthOf(p.path), 0) <= total / 2 + 0.03) : list; // out and back is one line: show the way out
   }, [best, path, back]);
 
+  const popular = popularNear(place);
   const go = p => { setPlace(p); write("wsr_loc", p); };
   if (!place) return <div className="page"><Track /><Welcome onPlace={go} onSkip={() => setPlace(NYC)} onGrant={async (lat, lon) => go({ lat, lon, ...(await getLocationName(lat, lon)) })} /></div>;
 
   const minute = Math.max(5, Math.min(15, Math.floor(pace / 60))), second = Math.round(pace % 60 / 5) * 5 % 60;
-  const words = best && directionWords(best, pick.loop), gain = pick?.other ? best.score - pick.other.score : 0;
+  const words = best && directionWords(best, loop), gain = pick?.other ? best.score - pick.other.score : 0;
   return (
     <div className="page"><Track />
       <main className="route">
@@ -111,23 +130,24 @@ export default function RoutePage() {
           <RouteMap center={place} count={strokes.length} parts={parts} start={best ? best.path[0] : path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive}
             hint={done || live || strokes.length ? "" : begin ? "Drag the yellow dot to draw" : "Tap where your run starts"} />
           <div className="over">
-            {total + live > 0 && <p className="long"><b>About {far((back && !loop && live ? lengthOf(drawn) : total) + live)}</b>{live ? "Drawing" : loop ? "Loop" : back ? "There and back" : "So far"}</p>}
+            {total + live > 0 && <p className="long"><b>About {far((back && !loop && live ? lengthOf(drawn) : total) + live)}</b>{live ? "Drawing" : done && open ? open.name : loop ? "Loop" : back ? "There and back" : "So far"}</p>}
             {best && best.w >= 5 && best.wd !== null && <p className="blow"><WindArrow from={best.wd} />{best.w} mph</p>}
           </div>
-          <div className="tools">{done ? <button className="main plain" onClick={change}>Change my route</button> : <>
+          <div className="tools">{done ? <><button className="tool" onClick={startOver}>New route</button><button className="main plain" onClick={change}>Change my route</button></> : <>
             <button className="tool" onClick={undo} disabled={!strokes.length && !begin}>Undo</button>
             <button className="tool" onClick={clear} disabled={!strokes.length && !begin}>Clear</button>
             <button className="main" onClick={finish} disabled={!strokes.length}>Find my best time</button></>}
           </div>
         </section>
         {best && best.w >= 5 && best.wd !== null && <p className="key"><span className="into">Into the wind</span><span className="side">From the side</span><span className="behind">Behind you</span></p>}
-        {!done && total > 0 && !loop && <div className="card row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => setBack(!back)}><i /></button></div>}
+        {!done && total > 0 && !loop && <div className="card row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => { changed(); setBack(!back); }}><i /></button></div>}
 
+        {!done && !strokes.length && <PickRoute saved={mine} popular={popular} long={r => `About ${far(r.miles || lengthOf(pathOf(r)))}`} onOpen={openRoute} />}
         {!done ? <section className="card how">{total === 0 && <h2>How it works</h2>}
             <p><b>Start</b>Tap the map where your run starts. It can be anywhere. Wrong spot? Tap another one, or tap Clear once you've drawn.</p>
             <p><b>Draw</b>Drag the yellow dot roughly where you'll run. A wobbly line is fine: it moves to the streets and paths you most likely mean. Lift your finger any time, then drag the dot again to keep going.</p>
             <p><b>Move the map</b>Drag anywhere else. Pinch, or tap the plus and minus, to zoom.</p>
-            <p><b>Finish</b>Tap Find my best time when the route looks right. You'll get the best time for today and tomorrow.</p>
+            <p><b>Finish</b>Tap Find my best time when the route looks right. You'll get the best time for today and tomorrow, and the route is saved on this phone.</p>
           </section> : <div ref={results} className="results">
           <div className="days" data-at={view}>{[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}{picks[id] && <small>{picks[id].best ? `${clockText(picks[id].best.start)}, score ${picks[id].best.score}` : "No time left"}</small>}</button>)}</div>
           {problem ? <section className="card message"><h2>No forecast yet</h2><p>{problem}</p><button className="main" onClick={() => setTries(n => n + 1)}>Try again</button></section>
@@ -146,6 +166,7 @@ export default function RoutePage() {
               <section className="card dir">
                 <svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="53" /><path d="M55 18 27 52h17v38h22V52h17Z" transform={`rotate(${words.facing} 55 55)`} /></svg>
                 <div><h2>{words.headline}</h2><p>{words.detail}</p>
+                  {open?.note && <p className="more">{open.note}</p>}
                   {pick.other && gain > 0 && <p className="more">The other way round scores {pick.other.score}.</p>}
                   {pick.other && gain === 0 && <p className="more">The other way round scores the same.</p>}</div>
               </section>
@@ -154,11 +175,14 @@ export default function RoutePage() {
                 <ul className="miles">{[["into", "Into the wind"], ["side", "From the side"], ["behind", "Behind you"]].filter(([k]) => best[k] >= 0.05).map(([k, label]) => <li key={k}><span className={k}>{label}</span><b>{far(best[k])}</b></li>)}</ul></section>}
               <section className="card"><h2>Sun and light</h2><p>{light(best, day.sunTimes)}</p></section>
               {best.dealBreakers.length > 0 && <p className="note alone"><b>Careful:</b> {best.dealBreakers.map(d => DEAL_BREAKERS[d].label).join(", ")}.</p>}
+              {open && !open.popular && <SavedRoute key={open.id} route={open} kept={mine.some(r => r.id === open.id)} onKeep={() => keep(undefined, open.name)} onRemove={() => store(mine.filter(r => r.id !== open.id))}
+                onRename={name => { const list = renameRoute(mine, open.id, name); store(list); setOpen({ ...open, name:list.find(r => r.id === open.id).name }); }} />}
               <section className="card pace"><h2>Your pace per mile</h2><div className="wheels">
                 <Wheel label="Minutes a mile" options={MINUTES} value={minute} onChange={m => setPace(p => m * 60 + p % 60)} /><b>:</b>
                 <Wheel label="Seconds" options={SECONDS} value={second} onChange={s => setPace(p => Math.floor(p / 60) * 60 + s)} />
                 <span>Minutes</span><i /><span>Seconds</span></div></section>
             </>}
+          <PickRoute saved={mine.filter(r => r.id !== open?.id)} popular={popular && { ...popular, routes:popular.routes.filter(r => r.id !== open?.id) }} long={r => `About ${far(r.miles || lengthOf(pathOf(r)))}`} onOpen={openRoute} />
         </div>}
         <footer><p>The route is a best guess from your drawing, so the distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
           {weather && <p>Weather by {weather.source === "Tomorrow.io" ? <a href="https://www.tomorrow.io/">Tomorrow.io</a> : <a href="https://open-meteo.com/">Open-Meteo.com</a>}</p>}

@@ -46,6 +46,8 @@ export function smooth(drawn, every) {
     return r ? [0, 1].map(k => near.reduce((n, q) => n + q[k], 0) / near.length) : p;
   });
 }
+// No more than this many points, evenly picked, with both ends
+export const thin = (path, most) => path.length <= most ? path : Array.from({ length:most }, (_, i) => path[Math.round(i * (path.length - 1) / (most - 1))]);
 export const thereAndBack = path => [...path, ...path.slice(0, -1).reverse()];
 
 // Clockwise on the map? From the area inside the loop

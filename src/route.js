@@ -29,6 +29,23 @@ export function heading([a, b], [c, d]) { // compass degrees you face going from
 }
 export const lengthOf = path => path.reduce((sum, p, i) => i ? sum + miles(path[i - 1], p) : 0, 0);
 export const isLoop = path => path.length > 2 && lengthOf(path) > 0.3 && miles(path[0], path.at(-1)) <= LOOP_GAP;
+// Takes the wobble out of a line drawn with a finger, so it doesn't add distance. The ends stay put.
+// every: miles between the points that are kept
+export function smooth(drawn, every) {
+  const total = lengthOf(drawn), count = Math.max(2, Math.min(400, Math.round(total / every)));
+  if (drawn.length < 3 || !(total > 0)) return drawn;
+  const even = [drawn[0]]; let next = total / count, done = 0;
+  for (let i = 1; i < drawn.length; i++) {
+    const a = drawn[i - 1], b = drawn[i], d = miles(a, b);
+    for (; even.length < count && next <= done + d; next += total / count) even.push([0, 1].map(k => a[k] + (b[k] - a[k]) * (next - done) / d));
+    done += d;
+  }
+  even.push(drawn.at(-1));
+  return even.map((p, i) => { // the average of up to 2 points on each side
+    const r = Math.min(2, i, even.length - 1 - i), near = even.slice(i - r, i + r + 1);
+    return r ? [0, 1].map(k => near.reduce((n, q) => n + q[k], 0) / near.length) : p;
+  });
+}
 export const thereAndBack = path => [...path, ...path.slice(0, -1).reverse()];
 
 // Clockwise on the map? From the area inside the loop

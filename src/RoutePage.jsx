@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchLiveWeather } from "./forecast.js";
 import { getLocationName, clockText, compassWord, degrees, scoreWord } from "./run.js";
 import { DEAL_BREAKERS } from "./scoring.js";
-import { directionWords, isLoop, lengthOf, miles, pickRun, thereAndBack } from "./route.js";
-import { toPaths } from "./paths.js";
+import { directionWords, isLoop, lengthOf, miles, pickRun, smooth, thereAndBack } from "./route.js";
+import { guessRoute } from "./paths.js";
 import { skyAt } from "./sky.js";
 import { sunNow } from "./sun.js";
 import { timeAt } from "./clock.js";
@@ -29,11 +29,11 @@ export default function RoutePage() {
   const saved = useMemo(() => read("wsr_settings") || {}, []);
   const [place, setPlace] = useState(() => read("wsr_loc"));
   const [pace, setPace] = useState(saved.pace >= 60 ? saved.pace : 540);
-  // Each line drawn: { id, raw, path, snapped }. path is the drawing itself until the real path is found
-  const [strokes, setStrokes] = useState(() => (read("wsr_route") || []).filter(s => s.raw)), [begin, setBegin] = useState(null);
+  // Each line drawn: { id, line, pixel, closed, path }. path is the best guess at the whole route up to and including this line
+  const [strokes, setStrokes] = useState(() => read("wsr_drawing") || []), [begin, setBegin] = useState(null);
   const [back, setBack] = useState(false), [done, setDone] = useState(false), [live, setLive] = useState(0);
   const [view, setView] = useState("today"), [weather, setWeather] = useState(null), [problem, setProblem] = useState("");
-  const [fit, setFit] = useState(() => strokes.length ? { path:strokes.flatMap(s => s.path) } : null), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
+  const [fit, setFit] = useState(() => strokes.length ? { path:strokes.findLast(s => s.path)?.path || strokes[0].line } : null), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
   const unit = saved.tempUnit || "F", asking = useRef(false), results = useRef(null);
 
   // The same light or dark look as the main page
@@ -43,32 +43,34 @@ export default function RoutePage() {
     document.documentElement.dataset.track = saved.track || "sunset";
   }, [place, weather, clock]);
   useEffect(() => { const t = setInterval(() => setClock(c => c + 1), 60000); return () => clearInterval(t); }, []);
-  useEffect(() => write("wsr_route", strokes), [strokes]);
+  useEffect(() => write("wsr_drawing", strokes), [strokes]);
 
   // ─── The route ───
-  const drawn = useMemo(() => strokes.flatMap((s, i) => i ? s.path.slice(1) : s.path), [strokes]);
+  // The best guess so far, then any lines drawn since, as they were drawn
+  const known = strokes.findLastIndex(s => s.path);
+  const drawn = useMemo(() => [...(strokes[known]?.path || []), ...strokes.slice(known + 1).flatMap(s => s.line)], [strokes]);
   const loop = isLoop(drawn), path = useMemo(() => back && !loop && drawn.length > 1 ? thereAndBack(drawn) : drawn, [drawn, back, loop]);
-  const total = lengthOf(path), rough = strokes.some(s => s.snapped === false), waiting = strokes.find(s => s.snapped === undefined);
+  const total = lengthOf(path), newest = strokes.at(-1), waiting = !!newest && !newest.path;
   const draw = (raw, { closed, pixel }) => {
-    if (closed && lengthOf(drawn) + lengthOf(raw) > 0.3) raw = [...raw, drawn[0] || raw[0]];
-    setStrokes(s => [...s, { id:Date.now() + Math.random(), raw, path:raw, pixel }]);
+    closed = closed && lengthOf(drawn) + lengthOf(raw) > 0.3;
+    if (closed) raw = [...raw, strokes[0]?.line[0] || raw[0]];
+    setStrokes(s => [...s, { id:Date.now() + Math.random(), line:smooth(raw, Math.max(0.01, pixel * 8)), pixel, closed }]); // a point about every 8 dots on the screen
   };
-  // Find the real paths for one line at a time, while you go on drawing
+  // Work out the streets and paths the whole drawing most likely means, each time a line is added, while you go on drawing
   useEffect(() => {
     if (!waiting || asking.current) return;
     asking.current = true;
-    const i = strokes.indexOf(waiting), before = strokes[i - 1]?.path.at(-1);
-    toPaths(before ? [before, ...waiting.raw.slice(1)] : waiting.raw, waiting.pixel).then(found => {
+    guessRoute(strokes.map(s => ({ path:s.line, pixel:s.pixel })), newest.closed).then(found => {
       asking.current = false;
-      setStrokes(all => all.map(s => s.id === waiting.id ? { ...s, ...found, path:before ? [before, ...found.path] : found.path } : s));
+      setStrokes(all => all.map(s => s.id === newest.id ? { ...s, path:found || strokes.flatMap(s => s.line) } : { ...s })); // nothing like it nearby: use the drawing
     });
   }, [strokes]);
-  const undo = () => setStrokes(s => s.slice(0, -1));
-  const clear = () => { setBegin(drawn[0] || begin); setStrokes([]); setBack(false); };
+  const undo = () => strokes.length ? setStrokes(s => s.slice(0, -1)) : setBegin(null);
+  const clear = () => { setStrokes([]); setBegin(null); setBack(false); };
   const finish = () => { setDone(true); setFit({ path:drawn }); };
   const change = () => { setDone(false); setFit({ path:drawn }); scrollTo({ top:0, behavior:"smooth" }); };
   useEffect(() => { if (done && !waiting) results.current?.scrollIntoView({ behavior:"smooth", block:"start" }); }, [done, !waiting]);
-  const pen = done || loop ? null : drawn.at(-1) || begin || (place && [place.lat, place.lon]);
+  const pen = done || loop ? null : drawn.at(-1) || begin; // your location only centers the map: the run starts where you tap
 
   // ─── The forecast, for where the route is ───
   const middle = drawn.length ? drawn[Math.floor(drawn.length / 2)] : place && [place.lat, place.lon];
@@ -106,36 +108,36 @@ export default function RoutePage() {
         <header><div><Logo /><p>{place.name}<span>Route trial</span></p></div></header>
 
         <section className={"mapcard" + (done ? " done" : "")}>
-          <RouteMap center={place} count={strokes.length} parts={parts} start={best ? best.path[0] : path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive} />
+          <RouteMap center={place} count={strokes.length} parts={parts} start={best ? best.path[0] : path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive}
+            hint={done || live || strokes.length ? "" : begin ? "Drag the yellow dot to draw" : "Tap where your run starts"} />
           <div className="over">
-            {total + live > 0 ? <p className="long"><b>{far((back && !loop && live ? lengthOf(drawn) : total) + live)}</b>{live ? "Drawing" : rough ? "Rough, not on paths" : waiting ? "Finding the paths" : loop ? "Loop" : back ? "There and back" : "So far"}</p>
-              : <p className="long"><b>Drag the yellow dot</b>Or tap where you start</p>}
+            {total + live > 0 && <p className="long"><b>About {far((back && !loop && live ? lengthOf(drawn) : total) + live)}</b>{live ? "Drawing" : loop ? "Loop" : back ? "There and back" : "So far"}</p>}
             {best && best.w >= 5 && best.wd !== null && <p className="blow"><WindArrow from={best.wd} />{best.w} mph</p>}
           </div>
           <div className="tools">{done ? <button className="main plain" onClick={change}>Change my route</button> : <>
-            <button className="tool" onClick={undo} disabled={!strokes.length}>Undo</button>
-            <button className="tool" onClick={clear} disabled={!strokes.length}>Clear</button>
+            <button className="tool" onClick={undo} disabled={!strokes.length && !begin}>Undo</button>
+            <button className="tool" onClick={clear} disabled={!strokes.length && !begin}>Clear</button>
             <button className="main" onClick={finish} disabled={!strokes.length}>Find my best time</button></>}
           </div>
         </section>
         {best && best.w >= 5 && best.wd !== null && <p className="key"><span className="into">Into the wind</span><span className="side">From the side</span><span className="behind">Behind you</span></p>}
         {!done && total > 0 && !loop && <div className="card row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => setBack(!back)}><i /></button></div>}
-        {rough && <p className="note alone"><b>Part of this is only your drawing.</b> The path finder didn't answer or found no path there, so the distance is rough. Tap {done ? "Change my route, then " : ""}Undo and draw it again to retry.</p>}
 
         {!done ? <section className="card how">{total === 0 && <h2>How it works</h2>}
-            <p><b>Draw</b>Drag the yellow dot along your run. Lift your finger any time, then drag the dot again to keep going.</p>
+            <p><b>Start</b>Tap the map where your run starts. It can be anywhere. Wrong spot? Tap another one, or tap Clear once you've drawn.</p>
+            <p><b>Draw</b>Drag the yellow dot roughly where you'll run. A wobbly line is fine: it moves to the streets and paths you most likely mean. Lift your finger any time, then drag the dot again to keep going.</p>
             <p><b>Move the map</b>Drag anywhere else. Pinch, or tap the plus and minus, to zoom.</p>
             <p><b>Finish</b>Tap Find my best time when the route looks right. You'll get the best time for today and tomorrow.</p>
           </section> : <div ref={results} className="results">
           <div className="days" data-at={view}>{[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}{picks[id] && <small>{picks[id].best ? `${clockText(picks[id].best.start)}, score ${picks[id].best.score}` : "No time left"}</small>}</button>)}</div>
           {problem ? <section className="card message"><h2>No forecast yet</h2><p>{problem}</p><button className="main" onClick={() => setTries(n => n + 1)}>Try again</button></section>
-            : !weather || !settled ? <section className="card"><p>{waiting ? "Finding the paths you drew" : "Checking the weather along your route"}</p></section>
+            : !weather || !settled ? <section className="card"><p>{waiting ? "Working out your route" : "Checking the weather along your route"}</p></section>
             : !best ? <section className="card message"><h2>No time left</h2><p>{view === "today" ? `This run doesn't fit before 11 PM${saved.daylightOnly ? " in daylight" : ""} today.` : "There isn't a start time that fits this run."}</p>{view === "today" && <button className="main" onClick={() => setView("tomorrow")}>See tomorrow</button>}</section>
             : <>
               <Bib title={best.score < 35 ? "Better to rest" : "Best for this route"} sub={day.label} sky={skyAt((best.start + best.end) / 2, day.sunTimes)} scene={sceneFor(place)} wet={best.p >= 50 && (best.snow ? "snow" : "rain")}>
                 <WindowNumber start={best.start} end={Math.round(best.end * 60) / 60} />
                 <div className="score"><div className={"badge " + quality(best.score)}><b>{best.score}</b><span>{scoreWord(best.score)}</span></div>
-                  <p><b>Start at {clockText(best.start)}</b>{far(total)} at {minute}:{String(second).padStart(2, "0")} per mile</p></div>
+                  <p><b>Start at {clockText(best.start)}</b>About {far(total)} at {minute}:{String(second).padStart(2, "0")} per mile</p></div>
                 <div className="tags four">
                   {[["temp", "Feels like", degrees(best.feels, unit)], [best.snow ? "snow" : "rain", best.snow ? "Snow" : "Rain", `${best.p ?? 0}%`], ["wind", "Wind", `${best.w} mph`], ["gust", "Gusts", best.gust === null ? "–" : `${best.gust} mph`]].map(([icon, name, value]) =>
                     <div key={name}><Icon n={icon} /><b>{value}</b><span>{name}</span></div>)}
@@ -158,7 +160,7 @@ export default function RoutePage() {
                 <span>Minutes</span><i /><span>Seconds</span></div></section>
             </>}
         </div>}
-        <footer><p>The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
+        <footer><p>The route is a best guess from your drawing, so the distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
           {weather && <p>Weather by {weather.source === "Tomorrow.io" ? <a href="https://www.tomorrow.io/">Tomorrow.io</a> : <a href="https://open-meteo.com/">Open-Meteo.com</a>}</p>}
           <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href="https://valhalla.openstreetmap.de/">Valhalla and FOSSGIS</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>
       </main>

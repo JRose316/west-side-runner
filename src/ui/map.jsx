@@ -21,8 +21,8 @@ const EDGE = 44, CLOSE = 30; // pixels: how near the edge the map starts to slid
 /* The map. There are no modes: drag the yellow dot to draw, drag anywhere else to move the map, and two fingers always zoom.
    parts: [{ path, feel }] to show, start: where the run begins, pen: where the yellow dot is, or null to hide it
    onDraw(points, { closed, pixel }): a finished line, onStart(point): a tap to begin somewhere else, onLength(miles): while drawing
-   fit: { path } to bring into view, count: how many lines are drawn */
-export function RouteMap({ center, count, parts, start, pen, fit, whole, onDraw, onStart, onLength }) {
+   fit: { path } to bring into view, count: how many lines are drawn, hint: what to do next */
+export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, onDraw, onStart, onLength }) {
   const box = useRef(null), map = useRef(null), dot = useRef(null), handle = useRef(null), latest = useRef({}), busy = useRef(false), had = useRef(count);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [lost, setLost] = useState(false);
   latest.current = { start, pen, onDraw, onStart, onLength };
@@ -135,5 +135,6 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, onDraw,
       {whole?.length > 1 && <button aria-label="Show the whole route" onClick={() => showAll(whole)}><svg className="i" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg></button>}
     </div>}
     {lost && pen && <button className="back" onClick={toDot}><i />Back to the yellow dot</button>}
+    {hint && !lost && !failed && <p className="back hint"><i />{hint}</p>}
     {failed && <p className="mapnote">The map didn't load. Check your connection and open the page again.</p>}</div>;
 }

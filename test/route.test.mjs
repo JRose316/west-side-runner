@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, piecesOf, sunAt, thereAndBack } from "../src/route.js";
-import { decode, thin, withoutSpurs } from "../src/paths.js";
+import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, piecesOf, smooth, sunAt, thereAndBack } from "../src/route.js";
+import { decode, keyPoints, withoutSpurs } from "../src/paths.js";
 
 const nice = { t:55, feels:55, dew:40, h:50, p:0, rainRate:0, w:14, gust:18, wd:0, u:1, aqi:30, cloud:100 };
 const day = (change = () => ({}), date = "2026-12-31T05:00:00Z") => Array.from({ length:25 }, (_, hr) => ({ hr, date:new Date(Date.parse(date) + hr * 36e5), ...nice, ...change(hr) }));
@@ -71,10 +71,21 @@ test("a dangerous hour caps the score, and missing wind direction doesn't break 
   assert.ok(Number.isFinite(best.raw) && best.wd === null);
 });
 
-test("reading and tidying paths", () => {
+test("a wobbly line comes out about as long as the straight one, with the same ends", () => {
+  const wobbly = Array.from({ length:200 }, (_, i) => [40.78 + i * 0.0002, -73.98 + (i % 199 ? 0.0002 * Math.sin(i * 1.7) : 0)]), straight = lengthOf([wobbly[0], wobbly.at(-1)]);
+  const calm = smooth(wobbly, 0.04);
+  assert.ok(lengthOf(wobbly) > straight * 1.2, "the drawing itself is too long");
+  assert.ok(lengthOf(calm) < straight * 1.02, `${lengthOf(calm)} against ${straight}`);
+  assert.deepEqual([calm[0], calm.at(-1)], [wobbly[0], wobbly.at(-1)]);
+  assert.ok(Math.abs(lengthOf(smooth(north, 0.05)) - lengthOf(north)) < 0.01);
+});
+
+test("reading paths, and finding the corners of a rough drawing", () => {
   assert.deepEqual(decode("_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI").map(p => p.map(v => +v.toFixed(3))), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
-  const line = Array.from({ length:200 }, (_, i) => [40.78 + i * 0.0001, -73.98]);
-  const few = thin(line, 0.1); assert.ok(few.length < 20); assert.deepEqual(few.at(-1), line.at(-1)); assert.deepEqual(few[0], line[0]);
   const spur = [[40.78, -73.98], [40.781, -73.98], [40.781, -73.979], [40.781, -73.98], [40.783, -73.98]];
   assert.equal(withoutSpurs(spur).length, 3);
+  const rough = square.slice(1).flatMap((b, i) => Array.from({ length:30 }, (_, k) => [0, 1].map(d => square[i][d] + (b[d] - square[i][d]) * k / 30 + 0.0004 * Math.sin(k + i * 30 + d)))).concat([square[0]]);
+  const corners = keyPoints([square[0], ...rough.slice(1)], 0.15);
+  for (const c of square) assert.ok(corners.some(p => lengthOf([p, c]) < 0.12), `no stop near the corner ${c}`);
+  assert.ok(corners.length <= 9);
 });

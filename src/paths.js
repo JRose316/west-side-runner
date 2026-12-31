@@ -1,19 +1,28 @@
-// Turns a line drawn with a finger into real streets and paths, for the route trial.
+// Turns a rough drawing into the route it most likely means, for the route trial. The drawing is only a hint:
+// a wobble into the river lands back on the riverside path, and a rough box round a park becomes the streets around it.
 // It uses the free Valhalla server run for OpenStreetMap by FOSSGIS. That server is for trying things out, not for
 // a public app (one request a second, no promises), so a launch needs a paid-for or larger service such as Mapbox.
 
-import { lengthOf, miles } from "./route.js";
+import { lengthOf, miles, piecesOf } from "./route.js";
 
-const SERVER = "https://valhalla1.openstreetmap.de";
+const SERVER = "https://valhalla1.openstreetmap.de", MOST = 10; // places it takes in one request
+const METER = 1 / 1609.34;
 let last = 0;
 
 async function ask(what, body) {
   const wait = last + 1100 - Date.now(); last = Math.max(Date.now(), last + 1100);
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  const res = await fetch(`${SERVER}/${what}`, { method:"POST", body:JSON.stringify(body), signal:AbortSignal.timeout(12000) });
+  const res = await fetch(`${SERVER}/${what}`, { method:"POST", body:JSON.stringify(body), signal:AbortSignal.timeout(8000) });
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.trip?.legs?.length) throw new Error(data?.error || `Error ${res.status}`);
+  if (!res.ok || !data) throw new Error(data?.error || `Error ${res.status}`);
   return data;
+}
+const lineOf = data => data.trip.legs.flatMap((leg, i) => decode(leg.shape).slice(i ? 1 : 0));
+
+// Leave out the places with no street or path near them, such as out in a river (a ferry line there does not count). The ends always stay
+async function onLand(stops) {
+  const found = await ask("locate", { costing:"pedestrian", verbose:true, locations:stops.map(({ p }) => ({ lat:p[0], lon:p[1] })) });
+  return stops.filter(({ p, near }, i) => !i || i === stops.length - 1 || found[i]?.edges?.some(e => e.edge?.classification?.use !== "ferry" && miles(p, [e.correlated_lat, e.correlated_lon]) / METER < near));
 }
 
 // Google's "encoded polyline" format, with 6 decimals
@@ -22,15 +31,6 @@ export function decode(text) {
   const number = () => { let shift = 0, value = 0, byte; do { byte = text.charCodeAt(i++) - 63; value |= (byte & 31) << shift; shift += 5; } while (byte >= 32); return value & 1 ? ~(value >> 1) : value >> 1; };
   while (i < text.length) { lat += number(); lon += number(); points.push([lat / 1e6, lon / 1e6]); }
   return points;
-}
-const pathOf = data => data.trip.legs.flatMap((leg, i) => decode(leg.shape).slice(i ? 1 : 0));
-
-// Fewer points, evenly spread. A finger leaves hundreds
-export function thin(points, every) {
-  const kept = [points[0]];
-  for (const p of points) if (miles(kept.at(-1), p) >= every) kept.push(p);
-  if (miles(kept.at(-1), points.at(-1)) > every / 3) kept.push(points.at(-1)); else if (kept.length > 1) kept[kept.length - 1] = points.at(-1); else kept.push(points.at(-1));
-  return kept;
 }
 
 // Out and straight back again along the same path, like a wrong turn into a side street
@@ -44,29 +44,71 @@ export function withoutSpurs(path, longest = 0.12) {
   return out;
 }
 
-const point = ([lat, lon], type) => ({ lat, lon, type });
-// Is it about as long as the drawing, and does it end where the drawing ends?
-const sensible = (path, drawn) => { const a = lengthOf(path), b = lengthOf(drawn); return a > b * 0.7 && a < b * 1.5 + 0.1 && miles(path.at(-1), drawn.at(-1)) < 0.15 && miles(path[0], drawn[0]) < 0.15; };
+// Miles from a point to the nearest spot on a line
+function away([lat, lon], line) {
+  const k = Math.cos(lat * Math.PI / 180) * 69.09, flat = ([a, b]) => [(b - lon) * k, (a - lat) * 69.09];
+  return line.slice(1).reduce((least, q, i) => {
+    const [ax, ay] = flat(line[i]), [bx, by] = flat(q), dx = bx - ax, dy = by - ay, f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    return Math.min(least, Math.hypot(ax + f * dx, ay + f * dy));
+  }, Infinity);
+}
 
-/* The nearest real route to the line. snapped is false when it's only the drawing itself.
-   pixel: how many miles one dot on the screen covered. Drawn from far out, a line is rougher, so fewer points are used */
-export async function toPaths(drawn, pixel = 0) {
-  const long = lengthOf(drawn), walk = { costing:"pedestrian", directions_options:{ units:"miles", directions_type:"none" } };
-  // Match the whole line at once. Points further apart smooth out a shaky finger, so try again with fewer if it breaks up.
-  // These numbers worked best on shaky lines along the Hudson, Central Park, city blocks and the Chicago lakefront.
-  const first = Math.max(0.12, Math.min(0.4, pixel * 18));
-  for (const every of [Math.min(first, long / 10), Math.min(first * 2, long / 6)]) {
-    try {
-      const line = thin(drawn, Math.max(0.015, every, long / 90));
-      const data = await ask("trace_route", { ...walk, shape:line.map((p, i) => point(p, i && i < line.length - 1 ? "via" : "break")), shape_match:"map_snap", trace_options:{ search_radius:100, gps_accuracy:50, turn_penalty_factor:200, breakage_distance:3000 } });
-      const path = withoutSpurs(pathOf(data));
-      if (!data.alternates?.length && sensible(path, drawn)) return { path, snapped:true };
-    } catch (err) { console.warn("Matching the line didn't work:", err.message); }
+// The places that give a drawing its shape: its corners, leaving out bends smaller than wobble, and a few between them if they're far apart
+export function keyPoints(line, wobble, apart = 2.4) {
+  const pick = part => { // the point furthest off the straight line between the ends, again and again
+    const round = miles(part[0], part.at(-1)) < wobble; let most = 0, at = 0;
+    for (let i = 1; i < part.length - 1; i++) { const d = round ? miles(part[0], part[i]) : away(part[i], [part[0], part.at(-1)]); if (d > most) { most = d; at = i; } }
+    return most > wobble ? [...pick(part.slice(0, at + 1)).slice(0, -1), ...pick(part.slice(at))] : [part[0], part.at(-1)];
+  };
+  const far = Math.max(wobble * 2, Math.min(apart, lengthOf(line) / 2.2)), out = [];
+  let from = 0;
+  for (const p of pick(line)) {
+    const to = line.indexOf(p, from), part = line.slice(from, to + 1), long = lengthOf(part), extra = Math.ceil(long / far - 0.25) - 1;
+    let done = 0, n = 1;
+    for (let i = 1; i < part.length && n <= extra; i++) { done += miles(part[i - 1], part[i]); if (done >= long * n / (extra + 1)) { out.push(part[i]); n++; } }
+    out.push(p); from = to;
   }
-  try { // or walk between points along it. The server takes 10 at most
-    const stops = thin(drawn, Math.max(0.1, long / 8));
-    const path = withoutSpurs(pathOf(await ask("route", { ...walk, locations:stops.map((p, i) => point(p, i && i < stops.length - 1 ? "through" : "break")) })));
-    if (sensible(path, drawn)) return { path, snapped:true };
-  } catch (err) { console.warn("Finding paths didn't work:", err.message); }
-  return { path:drawn, snapped:false };
+  return out;
+}
+
+// How well a route fits the drawing, lower is better: how far it strays from it, how much it twists and turns, and how much longer it is
+function misfit(path, drawn) {
+  const steps = piecesOf(path), turns = steps.reduce((n, s, i) => i ? n + Math.abs((s.facing - steps[i - 1].facing + 540) % 360 - 180) : 0, 0);
+  const every = Math.ceil(steps.length / 80);
+  const off = steps.filter((_, i) => i % every === 0).map(s => away(s.to, drawn)), missed = drawn.map(p => away(p, path)), mean = a => a.reduce((n, d) => n + d, 0) / a.length;
+  return (mean(off) + mean(missed)) / 2 / METER + 0.2 * turns / lengthOf(path) + 300 * Math.max(0, lengthOf(path) / lengthOf(drawn) - 1.05);
+}
+
+/* The best guess at the route a drawing means, or null if there's nothing like it nearby.
+   lines: [{ path, pixel }], one for each time the finger was down. pixel is how many miles one dot on the screen covered:
+   drawn from far out, a line is rougher, so there's more room to look around. loop: it ends where it starts */
+export async function guessRoute(lines, loop) {
+  const drawn = lines.flatMap(l => l.path), long = lengthOf(drawn);
+  let best = null;
+  for (const [loose, check] of [[1, false], [1, true], [0.6, true]]) { // if the first guess strays, leave out places in the water, then follow the drawing more closely
+    try {
+      let stops = lines.flatMap(({ path, pixel }, i) => { // how far a hand strays: about 25 dots
+        const near = Math.max(35, Math.min(190, pixel / METER * 25 * loose));
+        return keyPoints(path, Math.max(0.03, pixel * 32 * loose), 2.4 * loose).slice(i ? 1 : 0).map(p => ({ p, near }));
+      });
+      if (loop) stops[stops.length - 1] = stops[0];
+      if (check) { const all = stops.length; stops = await onLand(stops); if (loose === 1 && stops.length === all) continue; }
+      let path = [];
+      for (let at = 0; at < stops.length - 1; at += MOST - 1) { // long routes take more than one request, each starting where the last one ended
+        const some = stops.slice(at, at + MOST), end = i => !i || i === some.length - 1;
+        const found = lineOf(await ask("route", { costing:"pedestrian", directions_type:"none",
+          // It counts turns as extra walking, so it stays on one street or path where it can. Runners can go either way on a one-way street
+          costing_options:{ pedestrian:{ maneuver_penalty:60, walkway_factor:1, alley_factor:5, driveway_factor:8, step_penalty:60, use_ferry:0, ignore_oneways:true } },
+          locations:some.map(({ p, near }, i) => { const [lat, lon] = !i && path.length ? path.at(-1) : p; return { lat, lon, type:end(i) ? "break" : "via", radius:end(i) ? (loop || path.length ? 0 : Math.round(near * 0.4)) : Math.round(near), rank_candidates:false }; }) }));
+        path = [...path, ...found.slice(path.length ? 1 : 0)];
+      }
+      const room = Math.max(...stops.map(s => s.near));
+      path = withoutSpurs(path, Math.max(0.12, Math.min(room * 4 * METER, long * 0.15))); // such as out along a pier and back
+      const length = lengthOf(path), score = misfit(path, drawn);
+      if (length < long * 0.65 || length > long * 1.5 + 0.15 || miles(path[0], drawn[0]) > 0.3 || miles(path.at(-1), loop ? drawn[0] : drawn.at(-1)) > 0.3) continue;
+      if (!best || score < best.score) best = { path, score };
+      if (score < room * 0.6 + 40) break; // a good fit
+    } catch (err) { console.warn("Guessing the route didn't work:", err.message); if (/time|fetch|429|abort/i.test(err.message)) break; }
+  }
+  return best?.path || null;
 }

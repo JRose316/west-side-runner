@@ -46,8 +46,9 @@ header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt
 .logo { display:inline-flex; align-items:baseline; font:italic 800 27px/1 "Barlow Condensed","Arial Narrow",sans-serif; letter-spacing:.005em; white-space:nowrap; color:#fff }
 .logo em { font-size:1.7em; line-height:.86; margin:0 .15em 0 .52em; padding:0 .208em .11em .13em; color:#0f1a3a; background:var(--volt); border-radius:.11em; transform:skewX(-12deg); position:relative }
 .logo em::before { content:""; position:absolute; inset:0 auto 0 -.3em; width:.22em; border-radius:.09em 0 0 .09em; background:linear-gradient(90deg,var(--volt) 0 20%,#0000 20% 50%,var(--volt) 50% 90%,#0000 90%) }
-/* The letters already lean 7 degrees, so undoing 7 of the shape's 12 leaves both leaning the same */
+/* The letters already lean 7 degrees. temp and ture get 5 more and RUN undoes 7 of its shape's 12, so everything leans 12 */
 .logo em span { display:block; transform:skewX(7deg) }
+.logo i { transform:skewX(-5deg) }
 .gear { width:46px; height:46px; display:grid; place-items:center; border-radius:50%; background:var(--pill); flex:none }
 
 .days { position:relative; display:grid; grid-template-columns:1fr 1fr; margin:14px 16px 0; height:48px; padding:4px; border-radius:12px; background:var(--pill); box-shadow:inset 0 0 0 1px #ffffff2e; color:#fff; font-weight:700; font-size:20px }

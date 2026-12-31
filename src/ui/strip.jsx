@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Track } from "./art.jsx";
 import { Icon } from "./icons.jsx";
 import { wantsIntro } from "./intro.jsx";
+import { keepRoute, pathOf, readRoutes, renameRoute, savedCopy, writeRoutes } from "../saved.js";
 
 /* The tear-off strip along the bottom of the bib, and the sheet it opens. The map itself is a separate download (routekit.jsx) */
 export const Way = ({ s = 27 }) => <svg className="i" width={s} height={s} viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="18.500" r="2.600" /><circle cx="18.500" cy="5.500" r="2.600" /><path d="M8.200 18.500H16a3.400 3.400 0 0 0 0-6.800H8.500a3.100 3.100 0 0 1 0-6.200h7.300" /></svg>;
@@ -12,11 +13,29 @@ export const far = d => `${d.toFixed(d < 9.95 ? 1 : 0)} ${d.toFixed(1) === "1.0"
 const TEETH = 40, tooth = i => `${(i / TEETH * 100).toFixed(2)}% ${i % 2 ? "0px" : "5px"}`, edge = Array.from({ length:TEETH + 1 }, (_, i) => tooth(i));
 const TOP = `polygon(${edge.join(",")},100% 100%,0 100%)`, LEFT = `polygon(0 0,100% 0,${[...edge].reverse().join(",")})`;
 
+/* The strip once a route is picked: its name, then Save, Change and Clear. Save asks for a name. On a saved route the same button renames or removes it */
+function Picked({ route, onOpen, onClear, onRoute }) {
+  const [mine, setMine] = useState(readRoutes), [name, setName] = useState(null), kept = savedCopy(mine, route), called = kept?.name || route.name;
+  const store = list => { setMine(list); writeRoutes(list); setName(null); };
+  const done = e => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { route:r, list } = kept ? { route:kept, list:mine } : keepRoute(mine, { path:pathOf(route), back:!!route.back, name:route.name, id:route.id, note:route.note, from:route.from || (route.near ? "near" : route.popular ? "popular" : undefined) });
+    const named = name.trim() === r.name ? list : renameRoute(list, r.id, name); store(named);
+    if (route.fresh) try { localStorage.removeItem("wsr_drawing"); } catch {}
+    onRoute({ ...route, ...(route.fresh && { id:r.id }), name:named.find(x => x.id === r.id).name });
+  };
+  if (name !== null) return <form className="strip on" onSubmit={done}><input aria-label="Name of this route" value={name} maxLength={40} autoComplete="off" enterKeyHint="done" onFocus={e => e.target.select()} onChange={e => setName(e.target.value)} />
+    <div><button disabled={!name.trim()}>{kept ? "Save name" : "Save route"}</button>{kept && <button type="button" onClick={() => store(mine.filter(r => r !== kept))}>Remove</button>}<button type="button" onClick={() => setName(null)}>Cancel</button></div></form>;
+  return <div className="strip on"><p><Way /><span><b>{called}</b>About {far(route.miles)}{route.back ? ", there and back" : ""}</span></p>
+    <div><button aria-label={kept ? "Saved. Rename or remove it" : "Save"} onClick={() => setName(called)}>{kept ? <><svg className="i" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 5 5L19.500 7" /></svg>Saved</> : "Save"}</button><button onClick={() => onOpen(null)}>Change</button><button onClick={onClear}>Clear</button></div></div>;
+}
+
 /* route: the one picked, or null. gone: it's been torn off, so only the edge is left */
-export function Strip({ route, gone, onOpen, onClear }) {
+export function Strip({ route, gone, onOpen, onClear, onRoute }) {
   const el = useRef(null);
   return <div className={"tear" + (gone ? " gone" : "")}>{gone && <i style={{ clipPath:LEFT }} />}
-    {route ? <div className="strip on"><Way /><span><b>{route.name}</b>About {far(route.miles)}{route.back ? ", there and back" : ""}</span><button onClick={() => onOpen(null)}>Change</button><button onClick={onClear}>Clear</button></div>
+    {route ? <Picked key={route.line} {...{ route, onOpen, onClear, onRoute }} />
       : <button ref={el} className="strip" onClick={() => onOpen(el.current)}><Words /><svg className="i" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>}</div>;
 }
 

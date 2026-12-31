@@ -5,14 +5,17 @@ import { skyAt } from "./sky.js";
 import { dayAt, dayLabel, sameClock, timeAt } from "./clock.js";
 import { sunNow } from "./sun.js";
 import { sceneFor } from "./landmarks.jsx";
+import { decode } from "./line.js";
+import { miles } from "./route.js";
 import { kept, updateIfNew } from "./update.js";
-import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getNow, getOutfit, getWhyExplainer, isTodayOver, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
+import { airWord, clockText, compassWord, degrees, dewWord, doShare, getDirection, getLocationName, getNow, getWhyExplainer, isTodayOver, makeFallbackDay, scoreWord, submitFeedback, REST_DAYS } from "./run.js";
 import { Logo, Track } from "./ui/art.jsx";
 import { Bib, BigNumber, WindowNumber } from "./ui/bib.jsx";
-import { Clothes } from "./ui/kit.jsx";
+import { Wear } from "./ui/kit.jsx";
 import { Hours } from "./ui/hours.jsx";
 import { Icon, WindArrow } from "./ui/icons.jsx";
 import { Intro, wantsIntro } from "./ui/intro.jsx";
+import { MapSheet, Strip } from "./ui/strip.jsx";
 import { Settings, TRACKS } from "./ui/settings.jsx";
 import { Welcome } from "./ui/welcome.jsx";
 
@@ -22,6 +25,7 @@ const TOP_COLOR = { sunset:["#3b78d6","#0b1238"], forest:["#23965f","#0f4a30"], 
 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key) || "null"); } catch { return null; } };
 const write = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch {} };
+const loadRoutes = () => import("./ui/routekit.jsx"); // everything that needs the map, about as big as a photo
 const seasonal = loc => { const day = plus => makeFallbackDay(dayAt(new Date(), loc.tz, plus), loc); return { isLive:false, tz:loc.tz, today:day(0), tomorrow:day(1) }; };
 const quality = s => s == null ? "" : s >= 65 ? "" : s >= 45 ? "fair" : "bad";
 
@@ -37,6 +41,9 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [intro, setIntro] = useState(() => !kept && wantsIntro());
   const [clock, setClock] = useState(0);
+  // The route: picked from the strip on the bib. Null is the usual best time for where you are
+  const [route, setRoute] = useState(null), [sheet, setSheet] = useState(null), [thinking, setThinking] = useState(null); // sheet: the map is open. thinking: the runner is on screen, with this name
+  const [kit, setKit] = useState(null), [kitFailed, setKitFailed] = useState(false); // the map's own download
   const lastTry = useRef(0); // when we last tried a background refresh
   const key = settings.apiKey || DEFAULT_SETTINGS.apiKey;
 
@@ -119,9 +126,9 @@ export default function App() {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
   }, [phase, weather, location, tz, key, loadWeather]);
 
-  // Coming back to the app: load the newest version if there is one, but not while Settings is open
-  const now = useRef(); now.current = { view, showSettings };
-  const update = useCallback(() => { if (!now.current.showSettings) updateIfNew({ view:now.current.view }, () => !now.current.showSettings); }, []);
+  // Coming back to the app: load the newest version if there is one, but not while Settings or a route is open
+  const now = useRef(); now.current = { view, busy:showSettings || !!sheet || !!route };
+  const update = useCallback(() => { if (!now.current.busy) updateIfNew({ view:now.current.view }, () => !now.current.busy); }, []);
   useEffect(() => {
     const back = () => { if (document.visibilityState === "visible") update(); };
     document.addEventListener("visibilitychange", back); addEventListener("pageshow", back);
@@ -134,24 +141,36 @@ export default function App() {
     setRefreshing(true);
     fetchLiveWeather(at, key).then(setWeather).catch(() => {}).finally(() => setRefreshing(false));
   }, [location, key, update]);
-  const pull = usePull(phase === "ready" && !refreshing && !showSettings, refresh);
+  const pull = usePull(phase === "ready" && !refreshing && !showSettings && !sheet, refresh);
+
+  // ─── Route ───
+  const getKit = useCallback(() => loadRoutes().then(k => setKit(k), () => setKitFailed(true)), []);
+  useEffect(() => { // fetch the map's code once the page has settled, so the strip opens straight away
+    if (phase !== "ready" || kit || navigator.connection?.saveData) return;
+    const t = setTimeout(getKit, 2500);
+    return () => clearTimeout(t);
+  }, [phase, kit, getKit]);
+  const openMap = useCallback(from => { if (!kit) { setKitFailed(false); getKit(); } setSheet({ from }); }, [kit, getKit]);
+  const pickRoute = useCallback(r => { setRoute(r); setSheet(null); scrollTo(0, 0); }, []);
+  const clearRoute = useCallback(() => { setRoute(null); scrollTo({ top:0, behavior:"smooth" }); }, []);
+  const [routeWeather, routeProblem, again] = useRouteWeather(route, weather, location || DEFAULT_LOC, key);
 
   // ─── Place ───
   const grant = useCallback(async (lat, lon) => {
-    setPhase("loading");
+    setPhase("loading"); setRoute(null);
     const place = { lat, lon, ...(await getLocationName(lat, lon)) };
     setLocation(place); write(localStorage, "wsr_loc", place);
     loadWeather(place, key);
   }, [loadWeather, key]);
   const choose = useCallback(({ lat, lon, name, region, country }) => {
     const place = { lat, lon, name, region, country };
-    setLocation(place); write(localStorage, "wsr_loc", place); scrollTo(0, 0);
+    setLocation(place); setRoute(null); write(localStorage, "wsr_loc", place); scrollTo(0, 0);
     loadWeather(place, key);
   }, [loadWeather, key]);
   const skip = useCallback(() => { setLocation(DEFAULT_LOC); loadWeather(DEFAULT_LOC, key); }, [loadWeather, key]);
   const move = useCallback(() => {
     try { localStorage.removeItem("wsr_loc"); } catch {}
-    setShowSettings(false); setLocation(null); setWeather(null); setPhase("location"); scrollTo(0, 0);
+    setShowSettings(false); setRoute(null); setLocation(null); setWeather(null); setPhase("location"); scrollTo(0, 0);
   }, []);
   const save = useCallback(s => { setSettings(s); write(localStorage, "wsr_settings", s); }, []);
 
@@ -162,6 +181,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [phase]);
 
+  const strip = <Strip route={route} gone={!!sheet?.from} onOpen={openMap} onClear={clearRoute} />;
   let page;
   if (phase === "location") page = <Welcome onGrant={grant} onPlace={choose} onSkip={skip} />;
   else if (phase === "error") page = (
@@ -182,7 +202,8 @@ export default function App() {
         {[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
       </div>
       {phase === "ready" && weather
-        ? <Day key={view} view={view} weather={weather} location={location || DEFAULT_LOC} settings={settings} onTomorrow={() => setView("tomorrow")} />
+        ? route && kit ? <kit.RouteDay key={route.line + view} route={route} view={view} weather={routeWeather} problem={routeProblem} location={location || DEFAULT_LOC} settings={settings} strip={strip} end={<About updated={routeWeather?.fetchedAt} source={routeWeather?.source} />} onAgain={again} onTomorrow={() => setView("tomorrow")} onRoute={setRoute} />
+        : <Day key={view} view={view} weather={weather} location={location || DEFAULT_LOC} settings={settings} strip={strip} onTomorrow={() => setView("tomorrow")} />
         : <section className="bib waiting" aria-busy="true"><div className="art" /><p>Finding your best time</p></section>}
     </main>
   );
@@ -191,15 +212,35 @@ export default function App() {
     <>
       <div className="page"><Track />{page}</div>
       {(pull.distance > 10 || refreshing) && <div className="pull"><i className={refreshing ? "spin" : ""} style={{ transform:refreshing ? undefined : `rotate(${pull.distance * 3}deg)` }} />{refreshing ? "Updating forecast" : pull.distance > 72 ? "Let go to refresh" : "Pull to refresh"}</div>}
-      {showInstall && !intro && <Install onDismiss={() => { setShowInstall(false); write(sessionStorage, "pwa_dismissed", 1); }} />}
+      {sheet && <MapSheet from={sheet.from} onClose={() => setSheet(null)}>
+        {kit ? <kit.Picker place={location || DEFAULT_LOC} edit={route} onThink={setThinking} onPick={pickRoute} />
+          : <section className="card message">{kitFailed ? <><h2>The map didn't load</h2><p>Check your connection, then open the page again.</p><button className="main" onClick={() => window.location.reload()}>Open the page again</button></> : <p>Opening the map</p>}</section>}</MapSheet>}
+      {thinking !== null && kit && <kit.Thinking scene={sceneFor(location || DEFAULT_LOC)} name={thinking || (route ? route.name : "Your route")} ready={!!route && !sheet && !!(routeWeather || routeProblem)} onDone={() => setThinking(null)} />}
+      {showInstall && !intro && !sheet && <Install onDismiss={() => { setShowInstall(false); write(sessionStorage, "pwa_dismissed", 1); }} />}
       {showSettings && <Settings settings={settings} place={location?.name || "New York City"} onSave={save} onClose={() => setShowSettings(false)} onMove={move} />}
       {intro && <Intro onDone={() => setIntro(false)} />}
     </>
   );
 }
 
+// ─── The forecast along a route ────────────────────────────────────────────────
+// Close by, it's the one we already have. More than 3 miles off, it's asked for again, and whenever the page's own forecast is renewed
+function useRouteWeather(route, weather, location, key) {
+  const [found, setFound] = useState({}), [tries, setTries] = useState(0);
+  const at = useMemo(() => { if (!route) return null; const path = decode(route.line); return path[Math.floor(path.length / 2)]; }, [route?.line]);
+  const near = !!at && !!weather?.isLive && miles(at, [location.lat, location.lon]) <= 3, id = at && `${at}|${tries}|${weather?.fetchedAt}`;
+  useEffect(() => {
+    if (!at || near) return;
+    let on = true;
+    fetchLiveWeather({ lat:at[0], lon:at[1], tz:location.tz }, key).then(w => { if (on) setFound({ at, weather:w }); }).catch(() => { if (on) setFound(f => f.at === at && f.weather ? f : { at, problem:"The forecast didn't load, so there's no best time yet." }); });
+    return () => { on = false; };
+  }, [id, near]);
+  const mine = found.at === at ? found : {};
+  return [near ? weather : mine.weather || null, near ? "" : mine.problem || "", () => { setFound({}); setTries(n => n + 1); }];
+}
+
 // ─── One day: Today or Tomorrow ────────────────────────────────────────────────
-function Day({ view, weather, location, settings, onTomorrow }) {
+function Day({ view, weather, location, settings, strip, onTomorrow }) {
   const day = weather[view], sun = day.sunTimes, unit = settings.tempUnit || "F";
   // For today: only windows that start from now on
   const now = view === "today" ? timeAt(new Date(), weather.tz) : null;
@@ -222,6 +263,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
           {view === "today" && <button className="main" onClick={onTomorrow}>See tomorrow</button>}
         </div>
       </Bib>
+      {strip}
       <Hours hours={left} best={null} sun={sun} unit={unit} />
       <About updated={weather.fetchedAt} source={weather.source} />
     </>;
@@ -231,7 +273,7 @@ function Day({ view, weather, location, settings, onTomorrow }) {
   const going = getNow(windows, best, now);
   const pace = `${Math.floor(settings.pace / 60)}:${String(settings.pace % 60).padStart(2, "0")}`;
   const mph = v => v == null ? "–" : `${v} mph`;
-  const dir = getDirection(best.wd, best.w), outfit = getOutfit(best);
+  const dir = getDirection(best.wd, best.w);
   const blows = Number.isFinite(best.wd) && best.w > 0; // the forecast has one direction, shared by the wind and its gusts
   const tags = [
     ["temp", "Feels like", degrees(best.feels, unit), best.bd.temperature],
@@ -252,15 +294,13 @@ function Day({ view, weather, location, settings, onTomorrow }) {
         {blows && <p>From the {compassWord(best.wd)}</p>}
       </div>
     </Bib>
+    {strip}
     <Hours hours={left} best={best} sun={sun} unit={unit} />
     <section className="card dir">
       <svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="53" />{dir.calm ? <path d="M14 47h54a12 12 0 1 0-12-12M14 63h70a11 11 0 1 1-11 11" className="calm" /> : <path d="M55 18 27 52h17v38h22V52h17Z" transform={`rotate(${best.wd} 55 55)`} />}</svg>
       <div><h2>{dir.headline}</h2><p>{dir.detail}</p></div>
     </section>
-    <section className="card wear"><h2>What to wear</h2>
-      <ul className="kit">{outfit.layers.map(l => <li key={l.slot}><Clothes layer={l} /><p><b>{l.item.replace(" + ", " and ")}</b>{l.note[0].toUpperCase() + l.note.slice(1).replace(" + ", " and ")}</p></li>)}</ul>
-      <p className="tip">Feels like {degrees(best.feels, unit)}. {outfit.feelPhrase.replace("&", "and")}. Dress for {unit === "C" ? "8 to 11°" : "15 to 20°"} warmer, because you'll heat up.</p>
-    </section>
+    <Wear best={best} unit={unit} />
     <Why best={best} unit={unit} />
     <Finish best={best} day={day} view={view} location={location} unit={unit} />
     <About updated={weather.fetchedAt} source={weather.source} />

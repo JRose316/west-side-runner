@@ -7,7 +7,6 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './styles.css'
-import './route.css'
-import RoutePage from './RoutePage.jsx'
+import App from './App.jsx'
 
-ReactDOM.createRoot(document.getElementById('root')).render(<RoutePage />)
+ReactDOM.createRoot(document.getElementById('root')).render(<App />)

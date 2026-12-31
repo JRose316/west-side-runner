@@ -1,4 +1,4 @@
-/* The route trial page only */
+/* Routes and the map. It comes with the map's own download, so nothing here may touch the main page */
 .route .mapcard { position:relative; margin:14px 16px 0; border-radius:14px; overflow:hidden; background:var(--card); box-shadow:0 18px 34px #0b104073 }
 .map { position:relative; height:300px; background:#e8ecef } .map .canvas { position:absolute; inset:0 }
 .map .maplibregl-canvas-container { touch-action:none!important } .done .map { height:clamp(240px,40svh,360px) }
@@ -14,33 +14,31 @@
 .long b { display:block; font-size:28px; font-weight:800; line-height:1; color:#0f1a3a } .over .blow { display:flex; align-items:center; gap:6px; font-size:20px; font-weight:800; color:#0f1a3a }
 .startdot { padding:2px 9px; border-radius:7px; background:#0f1a3a; color:#fff; font:700 16px/1.3 "Barlow Condensed",sans-serif } .startdot::after { content:""; position:absolute; left:50%; bottom:-15px; width:13px; height:13px; margin-left:-6.500px; border-radius:50%; background:#0f1a3a; border:3px solid #fff; box-sizing:border-box }
 .tools { display:flex; gap:8px; padding:10px; color:var(--ink) } .tools .main { flex:1; min-height:48px; margin:0; white-space:nowrap } .tools .main:disabled { opacity:.45 }
-.results { scroll-margin-top:6px } .route .results .days { height:62px } .days small { display:block; font-size:16px; font-weight:600; line-height:1.1 } .route .results .days button { line-height:1.1 }
 .tool { min-height:48px; padding:0 13px; border-radius:10px; background:#8790b833; font-weight:700 } .tool:disabled { opacity:.45 }
 .key { display:flex; justify-content:center; flex-wrap:wrap; gap:4px 16px; margin:10px 16px 0; color:#fff; font-size:17px; font-weight:600; text-shadow:0 1px 6px #1b205c99 }
 .key span, .miles span { display:inline-flex; align-items:center; gap:7px } .key span::before, .miles span::before { content:""; width:16px; height:7px; border-radius:4px; background:var(--c) } .key span::before { box-shadow:0 0 0 2px #fff }
 .into { --c:#d8342b } .side { --c:#f0a400 } .behind { --c:#1f8f55 }
-.tip.row { justify-content:space-between }
+.opening .tip.row { justify-content:space-between }
 .route .card { color:var(--ink) } 
-.route .days { margin-top:18px } .tags.four { grid-template-columns:repeat(4,1fr) } .dir .more { margin-top:5px; font-weight:700 }
+.dir .more { margin-top:5px; font-weight:700 }
 .split { display:flex; gap:3px; height:16px; margin-top:11px; border-radius:8px; overflow:hidden } [data-theme=dark] .tools { color:#fff }
 .route .dir h2 { font-size:27px } @media (max-width:350px) { .route .dir { gap:12px } .route .dir svg { width:64px; height:64px } .route .dir h2 { font-size:23px } .tools { gap:6px; padding:8px } .tool { padding:0 9px } }
 .split i { flex:1 1 0; background:var(--c); min-width:4px }
 .miles { list-style:none; margin:10px 0 0; padding:0 } .miles li { display:flex; justify-content:space-between; font-size:20px; line-height:1.5 } .miles b { font-weight:800 }
-.pace .wheels { max-width:210px; margin:10px auto 0 } .pace .wheel { height:114px; padding-block:38px } .pace .slot::before { inset-block:38px }
 .long { max-width:min(270px,68vw) } .long b { white-space:nowrap }
 /* Before a route is finished everything fits one screen: the map takes the room that's left */
-.route.opening { display:flex; flex-direction:column; height:100vh; height:100svh; min-height:max-content; padding-bottom:calc(env(safe-area-inset-bottom) + 10px) } .opening > * { flex:none }
+.route.opening { display:flex; flex-direction:column; flex:1 0 auto; width:100%; margin:0; padding:0 0 calc(env(safe-area-inset-bottom) + 10px) } .opening > * { flex:none }
 .opening .mapcard { flex:1 0 298px; display:flex; flex-direction:column; margin-top:10px } .opening .map { flex:1; min-height:230px; height:auto } .opening .zoom { top:10px }
-[data-theme=dark] :is(.tip,.pickroute button) { --ink:#f3f5ff; --soft:#b9c2e6 } @media (max-width:359px) { .map .back { left:10px; transform:none } }
-.tip { display:flex; align-items:center; min-height:38px; margin:8px 16px 0; padding:2px 12px; border-radius:10px; background:var(--card); color:var(--ink); font-size:clamp(14px,4.25vw,18.500px); font-weight:600; line-height:1.1 } .route p.tip { justify-content:center; text-align:center; white-space:nowrap }
-.pickroute { margin-top:8px; color:#fff } .results .pickroute { margin-top:20px } .pickroute div + div { margin-top:6px } .pickroute h2 { padding:0 16px; font-size:20px; line-height:1.15; text-shadow:0 1px 6px #1b205c99 }
+[data-theme=dark] :is(.opening .tip,.pickroute button) { --ink:#f3f5ff; --soft:#b9c2e6 } @media (max-width:359px) { .map .back { left:10px; transform:none } }
+.opening .tip { display:flex; align-items:center; min-height:38px; margin:8px 16px 0; padding:2px 12px; border-radius:10px; background:var(--card); color:var(--ink); font-size:clamp(14px,4.25vw,18.500px); font-weight:600; line-height:1.1 } .opening p.tip { justify-content:center; text-align:center; white-space:nowrap }
+.pickroute { margin-top:8px; color:#fff } .pickroute div + div { margin-top:6px } .pickroute h2 { padding:0 16px; font-size:20px; line-height:1.15; text-shadow:0 1px 6px #1b205c99 }
 .pickroute ul { list-style:none; display:flex; gap:8px; margin:4px 0 0; padding:0 16px 4px; overflow-x:auto; overflow-anchor:none; overscroll-behavior-x:contain; scroll-padding:0 16px; scroll-snap-type:x proximity; scrollbar-width:none } .pickroute ul::-webkit-scrollbar { display:none }
 .pickroute li { flex:none; scroll-snap-align:start } .pickroute li button { display:flex; align-items:center; gap:9px; height:58px; padding:5px 12px 5px 6px; border-radius:12px; background:var(--card); color:var(--ink); text-align:left } .pickroute [aria-pressed=true] { box-shadow:inset 0 0 0 3px var(--volt) }
 .pickroute li b { width:max-content; max-width:200px; font-size:17px; font-weight:700; line-height:1.02; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden } .pickroute small { display:block; font-size:15px; line-height:1.15; color:var(--soft) }
 .pickroute svg { flex:none; width:42px; height:42px; border-radius:9px; background:#8790b833 } .pickroute path { fill:none; stroke:#3a4fc0; stroke-width:3; stroke-linecap:round; stroke-linejoin:round } .pickroute circle { fill:var(--volt); stroke:#0f1a3a; stroke-width:1.500 } [data-theme=dark] .pickroute path { stroke:#9fb0ff }
 .savedroute div { display:flex; gap:8px; margin-top:12px } .savedroute .main { flex:1; min-height:48px; margin:0 } .savedroute h2 { overflow-wrap:anywhere }
 .savedroute label { font-size:20px; font-weight:700 } .savedroute input { width:100%; margin-top:8px; padding:11px 13px; border:2px solid #8790b8; border-radius:10px; background:#fff; color:#0f1a3a; font:600 20px/1.2 "Barlow Condensed",sans-serif }
-.route header p button { min-height:44px; margin:-12px 0; font-weight:700; color:#fff; text-decoration:underline; text-underline-offset:3px } .pickroute div > p { display:flex; align-items:center; height:62px; padding:0 16px; font-size:18px; font-weight:600; text-shadow:0 1px 6px #1b205c99 }
+.pickroute div > p { display:flex; align-items:center; height:62px; padding:0 16px; font-size:18px; font-weight:600; text-shadow:0 1px 6px #1b205c99 }
 
 /* The runner on screen while the best time is worked out */
 .thinking { position:fixed; inset:0; z-index:30; min-height:0; overflow:hidden; color:#fff; text-align:center; touch-action:none; -webkit-user-select:none; user-select:none; animation:fade .16s both }

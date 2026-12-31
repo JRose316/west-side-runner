@@ -34,10 +34,11 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, o
     map.current = m;
     m.touchZoomRotate.disableRotation();
     let loaded = false;
+    m.once("style.load", () => { // shop and bus stop signs only get in the way of a route
+      for (const { id } of m.getStyle().layers) if (id.startsWith("poi_") && !/park/.test(id)) m.setLayoutProperty(id, "visibility", "none");
+    });
     m.on("load", () => {
       loaded = true;
-      // Shop and bus stop signs only get in the way of a route
-      for (const { id } of m.getStyle().layers) if (id.startsWith("poi_") && !/park/.test(id)) m.setLayoutProperty(id, "visibility", "none");
       for (const id of ["route", "pencil"]) m.addSource(id, { type:"geojson", data:lines([]) });
       const round = { "line-cap":"round", "line-join":"round" };
       m.addLayer({ id:"edge", type:"line", source:"route", layout:round, paint:{ "line-color":"#fff", "line-width":11 } });
@@ -50,6 +51,7 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, o
     });
     m.on("error", e => { console.warn(e.error?.message || e); if (!loaded) setFailed(true); });
     const look = () => { // is the yellow dot out of sight?
+      if (!box.current) return; // the map is closing
       const { pen } = latest.current, { clientWidth:w, clientHeight:h } = box.current, q = pen && m.project([pen[1], pen[0]]);
       setLost(!!q && !line && (q.x < 0 || q.y < 0 || q.x > w || q.y > h));
     };

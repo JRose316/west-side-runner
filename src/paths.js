@@ -5,6 +5,9 @@
 
 import { lengthOf, miles, piecesOf } from "./route.js";
 
+import { decode } from "./line.js";
+export { decode, encode } from "./line.js";
+export const PATHS_BY = ["Valhalla and FOSSGIS", "https://valhalla.openstreetmap.de/"];
 const SERVER = "https://valhalla1.openstreetmap.de", MOST = 10; // places it takes in one request
 const METER = 1 / 1609.34;
 let last = 0;
@@ -23,21 +26,6 @@ const lineOf = data => data.trip.legs.flatMap((leg, i) => decode(leg.shape).slic
 async function onLand(stops) {
   const found = await ask("locate", { costing:"pedestrian", verbose:true, locations:stops.map(({ p }) => ({ lat:p[0], lon:p[1] })) });
   return stops.filter(({ p, near }, i) => !i || i === stops.length - 1 || found[i]?.edges?.some(e => e.edge?.classification?.use !== "ferry" && miles(p, [e.correlated_lat, e.correlated_lon]) / METER < near));
-}
-
-// Google's "encoded polyline" format, with 6 decimals
-export function decode(text) {
-  const points = []; let i = 0, lat = 0, lon = 0;
-  const number = () => { let shift = 0, value = 0, byte; do { byte = text.charCodeAt(i++) - 63; value |= (byte & 31) << shift; shift += 5; } while (byte >= 32); return value & 1 ? ~(value >> 1) : value >> 1; };
-  while (i < text.length) { lat += number(); lon += number(); points.push([lat / 1e6, lon / 1e6]); }
-  return points;
-}
-
-export function encode(points) {
-  let text = "", lat = 0, lon = 0;
-  const add = v => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 32) { text += String.fromCharCode((32 | (v & 31)) + 63); v >>= 5; } text += String.fromCharCode(v + 63); };
-  for (const [a, b] of points) { const y = Math.round(a * 1e6), x = Math.round(b * 1e6); add(y - lat); add(x - lon); lat = y; lon = x; }
-  return text;
 }
 
 // Out and straight back again along the same path, like a wrong turn into a side street

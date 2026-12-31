@@ -119,7 +119,7 @@ export function scoreRun(pieces, byHour, start, pace) {
     into:far(s => s.feel === "into"), side:far(s => s.feel === "side"), behind:far(s => s.feel === "behind"), glare:far(s => s.glare),
     firstHalf:average(half(true), s => s.head) ?? 0, lastHalf:average(half(false), s => s.head) ?? average(half(true), s => s.head) ?? 0,
     feels:round(average(steps, s => s.c.feels)), t:round(average(steps, s => s.c.t)), dew:round(average(steps, s => s.c.dew)),
-    w:round(average(steps, s => s.c.w)), gust:round(most(s => s.c.gust)), p:round(most(s => s.c.p)), snow:steps.some(s => s.c.snow),
+    u:round(most(s => s.c.u)), w:round(average(steps, s => s.c.w)), gust:round(most(s => s.c.gust)), p:round(most(s => s.c.p)), snow:steps.some(s => s.c.snow),
     wd:x || y ? Math.round(Math.atan2(y, x) / RAD + 360) % 360 : null,
   };
 }

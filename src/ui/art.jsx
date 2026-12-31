@@ -47,7 +47,7 @@ export function SkyArt({ sky, scene, wet }) {
 }
 
 /* The George Washington Bridge */
-function Bridge({ cx, y, s, ink }) {
+export function Bridge({ cx, y, s, ink }) {
   const lines = useMemo(() => {
     let d = "";
     for (let x = -98; x <= 98; x += 8) d += `M${x} ${-9 - (x / 107) ** 2 * 75}V0`;

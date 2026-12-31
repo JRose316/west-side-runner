@@ -16,6 +16,8 @@ import { Bib, WindowNumber } from "./ui/bib.jsx";
 import { Icon, WindArrow } from "./ui/icons.jsx";
 import { RouteMap } from "./ui/map.jsx";
 import { PickRoute, SavedRoute } from "./ui/routes.jsx";
+import { wantsIntro } from "./ui/intro.jsx";
+import { Thinking } from "./ui/thinking.jsx";
 import { Welcome } from "./ui/welcome.jsx";
 import { Wheel } from "./ui/wheel.jsx";
 
@@ -40,7 +42,7 @@ export default function RoutePage() {
   const [mine, setSaved] = useState(readRoutes), [open, setOpen] = useState(null); // open: the saved or popular route on show. fresh: just drawn, so changes replace it
   const [view, setView] = useState("today"), [weather, setWeather] = useState(null), [problem, setProblem] = useState("");
   const [fit, setFit] = useState(() => strokes.length ? { path:strokes.findLast(s => s.path)?.path || strokes[0].line } : null), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
-  const unit = saved.tempUnit || "F", asking = useRef(false), results = useRef(null), [shows, setShows] = useState(0);
+  const unit = saved.tempUnit || "F", asking = useRef(false), results = useRef(null), [shows, setShows] = useState(0), [thinking, setThinking] = useState(null); // thinking: the runner is on screen, with this name under the words
 
   // The same light or dark look as the main page
   useEffect(() => {
@@ -78,17 +80,18 @@ export default function RoutePage() {
   const clear = () => { setStrokes([]); setBegin(null); setBack(false); setOpen(null); };
   const store = list => { setSaved(list); writeRoutes(list); };
   const keep = (id, name = newest.name || open?.name || (loop ? "My loop" : "My route")) => { const { route, list } = keepRoute(mine, { path:drawn, back:back && !loop, name, id }); store(list); setOpen({ ...route, fresh:true }); };
-  const openRoute = r => {
+  const think = (name, then) => { setThinking(name); wantsIntro() ? setTimeout(then, 170) : then(); }; // the page changes once the runner's screen covers it
+  const openRoute = r => think(r.name, () => {
     if (newest?.path && !open) store(keepRoute(mine, { path:drawn, back:back && !loop, name:newest.name || (loop ? "My loop" : "My route") }).list); // don't lose a drawing that isn't finished
     const path = pathOf(r);
     setStrokes([{ id:Date.now() + Math.random(), line:path, path, pixel:0.0022, closed:isLoop(path), fixed:true, name:r.name }]);
     setBegin(null); setBack(!!r.back); setOpen(r); setDone(true); setFit({ path }); setShows(n => n + 1);
-  };
+  });
   const startOver = () => { clear(); setDone(false); setFit({ home:true }); scrollTo({ top:0, behavior:"smooth" }); };
-  const finish = () => { setDone(true); setFit({ path:drawn }); };
+  const finish = () => think(open && !open.fresh ? open.name : "", () => { setDone(true); setFit({ path:drawn }); });
   const change = () => { setDone(false); setFit({ path:drawn }); scrollTo({ top:0, behavior:"smooth" }); };
   const ended = done && !waiting;
-  useEffect(() => { if (ended) results.current?.scrollIntoView({ behavior:"smooth", block:"start" }); }, [ended, shows]);
+  useEffect(() => { if (ended) results.current?.scrollIntoView({ behavior:thinking !== null ? "auto" : "smooth", block:"start" }); }, [ended, shows]);
   useEffect(() => { if (ended && drawn.length > 1 && (!open || open.fresh)) keep(open?.id); }, [ended]); // finishing a drawing saves it
   const pen = done || loop ? null : drawn.at(-1) || begin; // your location only centers the map: the run starts where you tap
 
@@ -105,6 +108,8 @@ export default function RoutePage() {
 
   const day = weather?.[view];
   const settled = done && !waiting && path.length > 1;
+  const ready = settled && !!(weather || problem);
+  useEffect(() => { if (ready && thinking !== null) results.current?.scrollIntoView({ block:"start" }); }, [ready]); // a slow answer makes the page longer, so line it up again
   const picks = useMemo(() => Object.fromEntries(!settled || !weather ? [] : ["today", "tomorrow"].map(id => [id,
     pickRun(path, weather[id].hours, { pace, now:id === "today" ? timeAt(new Date(), weather.tz) : null, sunTimes:weather[id].sunTimes, daylightOnly:!!saved.daylightOnly, loop:loop && !open?.note })])), [settled, weather, path, pace, clock, open?.note]);
   const pick = picks[view], best = pick?.best;
@@ -142,6 +147,7 @@ export default function RoutePage() {
   const words = best && directionWords(best, loop), gain = pick?.other ? best.score - pick.other.score : 0;
   return (
     <div className="page"><Track />
+      {thinking !== null && <Thinking scene={sceneFor(place)} name={thinking || `About ${far(total)}`} ready={ready} onDone={() => setThinking(null)} />}
       <main className={"route" + (done ? "" : " opening")}>
         <header><div><Logo /><p>{place.name}<button onClick={() => setMoving(true)}>Change place</button></p></div></header>
 

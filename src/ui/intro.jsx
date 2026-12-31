@@ -21,6 +21,10 @@ export function Intro({ onDone }) {
 
     const play = () => {
       if (over || leaving) return;
+      // Opened from the Home Screen, an iPhone can report a screen about 60 pixels too short, then correct it mid-animation.
+      // A name that keeps centering itself would drop when that happens, so hold it where it starts.
+      const big = el.querySelector(".logo"), top = big.getBoundingClientRect().top;
+      big.style.alignSelf = "start"; big.style.marginTop = `${top}px`;
       el.classList.add("on");
       go(".bend", [{ opacity:0 }, { opacity:1 }], { duration:350 });
       go("em", [{ transform:"translateX(-130vw) skewX(-24deg)" }, { transform:"translateX(14px) skewX(-5deg)", offset:0.78 }, { transform:"skewX(-12deg)" }], { duration:ARRIVE, easing:"cubic-bezier(.15,.75,.3,1)" });
@@ -29,7 +33,7 @@ export function Intro({ onDone }) {
       later(() => {
         const home = document.querySelector("header .logo");
         if (leaving || !home) return fade(260);
-        const big = el.querySelector(".logo"), a = big.getBoundingClientRect(), b = home.getBoundingClientRect();
+        const a = big.getBoundingClientRect(), b = home.getBoundingClientRect();
         big.animate([{ transform:"none" }, { transform:`translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width})` }], { duration:END - GLIDE, fill:"both", easing:"cubic-bezier(.5,0,.15,1)" });
         el.querySelector(".back").animate([{ opacity:1 }, { opacity:0 }], { delay:120, duration:END - GLIDE - 120, fill:"both" });
         later(finish, END - GLIDE + 20);

@@ -3,6 +3,7 @@
 .map { position:relative; height:min(56vh,480px); min-height:330px; background:#e8ecef } .map .canvas { position:absolute; inset:0 }
 .map .maplibregl-canvas-container { touch-action:none!important } .map.drawing .maplibregl-canvas-container.maplibregl-interactive { cursor:crosshair }
 .maplibregl-map { font:inherit } .maplibregl-ctrl-attrib { font-size:12px; color:#0f1a3a }
+.map summary { min-height:24px; line-height:24px }
 .mapnote { position:absolute; inset:0; display:grid; place-items:center; padding:30px; text-align:center; font-weight:700; color:#0f1a3a }
 .over { position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none }
 .over p { padding:7px 13px 8px; border-radius:10px; background:#fffffff2; color:#4b5573; font-size:17px; font-weight:600; line-height:1.1; box-shadow:0 3px 10px #0b104040 }

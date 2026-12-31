@@ -45,19 +45,24 @@ export function withoutSpurs(path, longest = 0.12) {
 }
 
 const point = ([lat, lon], type) => ({ lat, lon, type });
-const sensible = (path, drawn) => { const a = lengthOf(path), b = lengthOf(drawn); return a > b * 0.6 && a < b * 1.7 + 0.1; };
+// Is it about as long as the drawing, and does it end where the drawing ends?
+const sensible = (path, drawn) => { const a = lengthOf(path), b = lengthOf(drawn); return a > b * 0.7 && a < b * 1.5 + 0.1 && miles(path.at(-1), drawn.at(-1)) < 0.15 && miles(path[0], drawn[0]) < 0.15; };
 
 /* The nearest real route to the line. snapped is false when it's only the drawing itself */
 export async function toPaths(drawn) {
   const long = lengthOf(drawn), walk = { costing:"pedestrian", directions_options:{ units:"miles", directions_type:"none" } };
-  try { // match the whole line at once
-    const line = thin(drawn, Math.max(0.03, long / 90));
-    const data = await ask("trace_route", { ...walk, shape:line.map((p, i) => point(p, i && i < line.length - 1 ? "via" : "break")), shape_match:"map_snap", trace_options:{ search_radius:80, gps_accuracy:35, turn_penalty_factor:200 } });
-    const path = withoutSpurs(pathOf(data));
-    if (!data.alternates?.length && sensible(path, drawn)) return { path, snapped:true };
-  } catch (err) { console.warn("Matching the line didn't work:", err.message); }
-  try { // or walk between points along it
-    const stops = thin(drawn, Math.max(0.2, long / 14));
+  // Match the whole line at once. Points further apart smooth out a shaky finger, so try again with fewer if it breaks up.
+  // These numbers worked best on shaky lines along the Hudson, Central Park, city blocks and the Chicago lakefront.
+  for (const every of [Math.min(0.12, long / 10), Math.min(0.22, long / 6)]) {
+    try {
+      const line = thin(drawn, Math.max(0.015, every, long / 90));
+      const data = await ask("trace_route", { ...walk, shape:line.map((p, i) => point(p, i && i < line.length - 1 ? "via" : "break")), shape_match:"map_snap", trace_options:{ search_radius:100, gps_accuracy:50, turn_penalty_factor:200, breakage_distance:3000 } });
+      const path = withoutSpurs(pathOf(data));
+      if (!data.alternates?.length && sensible(path, drawn)) return { path, snapped:true };
+    } catch (err) { console.warn("Matching the line didn't work:", err.message); }
+  }
+  try { // or walk between points along it. The server takes 10 at most
+    const stops = thin(drawn, Math.max(0.1, long / 8));
     const path = withoutSpurs(pathOf(await ask("route", { ...walk, locations:stops.map((p, i) => point(p, i && i < stops.length - 1 ? "through" : "break")) })));
     if (sensible(path, drawn)) return { path, snapped:true };
   } catch (err) { console.warn("Finding paths didn't work:", err.message); }

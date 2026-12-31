@@ -30,6 +30,8 @@ export function RouteMap({ center, drawing, parts, start, fit, onDraw }) {
     let loaded = false;
     m.on("load", () => {
       loaded = true;
+      // Shop and bus stop signs only get in the way of a route
+      for (const { id } of m.getStyle().layers) if (id.startsWith("poi_") && !/park/.test(id)) m.setLayoutProperty(id, "visibility", "none");
       for (const id of ["route", "pencil"]) m.addSource(id, { type:"geojson", data:lines([]) });
       const round = { "line-cap":"round", "line-join":"round" };
       m.addLayer({ id:"edge", type:"line", source:"route", layout:round, paint:{ "line-color":"#fff", "line-width":11 } });
@@ -37,6 +39,7 @@ export function RouteMap({ center, drawing, parts, start, fit, onDraw }) {
       m.addImage("ahead", arrowPicture(), { pixelRatio:2.4 });
       m.addLayer({ id:"arrows", type:"symbol", source:"route", layout:{ "symbol-placement":"line", "symbol-spacing":70, "icon-image":"ahead", "icon-size":0.8, "icon-allow-overlap":true, "icon-ignore-placement":true } });
       m.addLayer({ id:"pencil", type:"line", source:"pencil", layout:round, paint:{ "line-color":"#0f1a3a", "line-width":5, "line-opacity":0.75 } });
+      setTimeout(() => box.current?.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"), 5000); // fold the credits into the i button
       setReady(true);
     });
     m.on("error", e => { console.warn(e.error?.message || e); if (!loaded) setFailed(true); });

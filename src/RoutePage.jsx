@@ -32,7 +32,7 @@ export default function RoutePage() {
   const [strokes, setStrokes] = useState(() => read("wsr_route") || []); // each line drawn: { path, snapped }
   const [back, setBack] = useState(false), [drawing, setDrawing] = useState(true), [busy, setBusy] = useState(false);
   const [view, setView] = useState("today"), [weather, setWeather] = useState(null), [problem, setProblem] = useState("");
-  const [fit, setFit] = useState(null), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
+  const [fit, setFit] = useState(() => { const all = strokes.flatMap(s => s.path); return all.length ? all : null; }), [clock, setClock] = useState(0), [tries, setTries] = useState(0);
   const unit = saved.tempUnit || "F", turn = useRef(0);
 
   // The same light or dark look as the main page

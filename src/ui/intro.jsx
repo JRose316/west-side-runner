@@ -29,8 +29,8 @@ export function Intro({ onDone }) {
       el.classList.add("on");
       go(".bend", [{ opacity:0 }, { opacity:1 }], { duration:350 });
       go("em", [{ transform:"translateX(-130vw) skewX(-24deg)" }, { transform:"translateX(14px) skewX(-5deg)", offset:0.78 }, { transform:"skewX(-12deg)" }], { duration:ARRIVE, easing:"cubic-bezier(.15,.75,.3,1)" });
-      go("i:first-child", [{ transform:"translateX(-24px)", opacity:0 }, { transform:"none", opacity:1 }], { delay:WORDS - 260, duration:260, easing:"ease-out" });
-      go("i:last-child", [{ transform:"translateX(-34px)", opacity:0 }, { transform:"none", opacity:1 }], { delay:WORDS - 180, duration:260, easing:"ease-out" });
+      go("i:first-child", [{ translate:"-24px", opacity:0 }, { translate:"none", opacity:1 }], { delay:WORDS - 260, duration:260, easing:"ease-out" });
+      go("i:last-child", [{ translate:"-34px", opacity:0 }, { translate:"none", opacity:1 }], { delay:WORDS - 180, duration:260, easing:"ease-out" });
       later(() => {
         const home = document.querySelector("header .logo");
         if (leaving || !home) return fade(260);

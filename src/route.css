@@ -1,0 +1,24 @@
+/* The route trial page only */
+.route .mapcard { position:relative; margin:14px 16px 0; border-radius:14px; overflow:hidden; background:var(--card); box-shadow:0 18px 34px #0b104073 }
+.map { position:relative; height:min(56vh,480px); min-height:330px; background:#e8ecef } .map .canvas { position:absolute; inset:0 }
+.map .maplibregl-canvas-container { touch-action:none!important } .map.drawing .maplibregl-canvas-container.maplibregl-interactive { cursor:crosshair }
+.maplibregl-map { font:inherit } .maplibregl-ctrl-attrib { font-size:12px; color:#0f1a3a }
+.mapnote { position:absolute; inset:0; display:grid; place-items:center; padding:30px; text-align:center; font-weight:700; color:#0f1a3a }
+.over { position:absolute; top:10px; left:10px; right:10px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none }
+.over p { padding:7px 13px 8px; border-radius:10px; background:#fffffff2; color:#4b5573; font-size:17px; font-weight:600; line-height:1.1; box-shadow:0 3px 10px #0b104040 }
+.long b { display:block; font-size:28px; font-weight:800; line-height:1; color:#0f1a3a } .over .blow { display:flex; align-items:center; gap:6px; font-size:20px; font-weight:800; color:#0f1a3a }
+.busy { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); padding:9px 18px; border-radius:30px; background:#0f1a3a; color:#fff; font-weight:700; white-space:nowrap; pointer-events:none }
+.startdot { padding:2px 9px; border-radius:7px; background:#0f1a3a; color:#fff; font:700 16px/1.3 "Barlow Condensed",sans-serif } .startdot::after { content:""; position:absolute; left:50%; bottom:-15px; width:13px; height:13px; margin-left:-6.500px; border-radius:50%; background:#0f1a3a; border:3px solid #fff; box-sizing:border-box }
+.tools { display:flex; gap:8px; padding:10px; color:var(--ink) } .tools .pick { flex:1 } .tools .pick button { flex:1; min-width:0; min-height:42px; padding:0 8px; white-space:nowrap }
+.tool { min-height:48px; padding:0 13px; border-radius:10px; background:#8790b833; font-weight:700 } .tool:disabled { opacity:.45 }
+.key { display:flex; justify-content:center; flex-wrap:wrap; gap:4px 16px; margin:10px 16px 0; color:#fff; font-size:17px; font-weight:600; text-shadow:0 1px 6px #1b205c99 }
+.key span, .miles span { display:inline-flex; align-items:center; gap:7px } .key span::before, .miles span::before { content:""; width:16px; height:7px; border-radius:4px; background:var(--c) } .key span::before { box-shadow:0 0 0 2px #fff }
+.into { --c:#d8342b } .side { --c:#f0a400 } .behind { --c:#1f8f55 }
+.row { display:flex; justify-content:space-between; align-items:center; margin-top:12px; padding:9px 16px; font-size:20px; font-weight:600 }
+.route .card { color:var(--ink) } .how p { margin-top:11px } .how p b { display:block; font-size:21px; font-weight:800 }
+.route .days { margin-top:18px } .tags.four { grid-template-columns:repeat(4,1fr) } .dir .more { margin-top:5px; font-weight:700 }
+.split { display:flex; gap:3px; height:16px; margin-top:11px; border-radius:8px; overflow:hidden } [data-theme=dark] .tools { color:#fff }
+.route .dir h2 { font-size:27px } @media (max-width:350px) { .route .dir { gap:12px } .route .dir svg { width:64px; height:64px } .route .dir h2 { font-size:23px } .tools { gap:6px; padding:8px } .tool { padding:0 9px } .tools .pick button { padding:0 4px } }
+.split i { flex:1 1 0; background:var(--c); min-width:4px }
+.miles { list-style:none; margin:10px 0 0; padding:0 } .miles li { display:flex; justify-content:space-between; font-size:20px; line-height:1.5 } .miles b { font-weight:800 }
+.pace .wheels { max-width:210px; margin:10px auto 0 } .pace .wheel { height:114px; padding-block:38px } .pace .slot::before { inset-block:38px }

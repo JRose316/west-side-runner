@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, piecesOf, sunAt, thereAndBack } from "../src/route.js";
+import { decode, thin, withoutSpurs } from "../src/paths.js";
+
+const nice = { t:55, feels:55, dew:40, h:50, p:0, rainRate:0, w:14, gust:18, wd:0, u:1, aqi:30, cloud:100 };
+const day = (change = () => ({}), date = "2026-12-31T05:00:00Z") => Array.from({ length:25 }, (_, hr) => ({ hr, date:new Date(Date.parse(date) + hr * 36e5), ...nice, ...change(hr) }));
+const north = [[40.78, -73.98], [40.80, -73.98], [40.816, -73.98]]; // about 2.5 miles due north
+const square = [[40.78, -73.98], [40.80, -73.98], [40.80, -73.96], [40.78, -73.96], [40.78, -73.98]]; // clockwise: up, right, down, left
+
+test("distance, direction and loops", () => {
+  assert.ok(Math.abs(lengthOf(north) - 2.487) < 0.01);
+  assert.ok(Math.abs(heading(north[0], north[1])) < 0.01);
+  assert.ok(isLoop(square) && !isLoop(north) && isClockwise(square) && !isClockwise([...square].reverse()));
+  const pieces = piecesOf(square);
+  assert.ok(Math.abs(pieces.reduce((n, p) => n + p.length, 0) - lengthOf(square)) < 1e-9);
+  assert.deepEqual(pieces.at(-1).to, square.at(-1));
+});
+
+test("wind in your face costs, wind behind you helps, and a round trip about evens out", () => {
+  const at = (path, wd) => pickRun(path, day(() => ({ wd })), { pace:540, loop:false }).best;
+  const face = at(north, 0), side = at(north, 90), push = at(north, 180), both = at(thereAndBack(north), 0);
+  assert.ok(face.raw < side.raw - 3 && push.raw > side.raw + 1, `${face.raw} ${side.raw} ${push.raw}`);
+  assert.ok(Math.abs(both.raw - side.raw) < 6);
+  assert.ok(at(thereAndBack(north), 0).raw > at(thereAndBack(north), 180).raw, "into the wind first is better");
+  assert.match(directionWords(both, false).detail, /in your face on the first half and behind you on the way home/);
+  assert.equal(directionWords(both, false).headline, "Set off north");
+});
+
+test("a loop picks the way round that faces the wind first", () => {
+  const up = pickRun(square, day(() => ({ wd:45 })), { pace:540 }), down = pickRun(square, day(() => ({ wd:180 })), { pace:540 });
+  assert.ok(up.loop && up.other && up.best.raw >= up.other.raw);
+  assert.ok(down.best.raw >= down.other.raw);
+  const west = pickRun(square, day(() => ({ wd:0 })), { pace:540 }), words = directionWords(west.best, true).headline;
+  assert.equal(west.best.turned, false); assert.equal(words, "Go clockwise, starting north");
+});
+
+test("the best start follows the wind as it turns", () => {
+  // A north wind until 1 PM, then from the south: go north when it's behind you
+  const { best } = pickRun(north, day(hr => ({ wd:hr < 13 ? 0 : 180 })), { pace:540 });
+  assert.ok(best.start >= 12.5, `started at ${best.start}`);
+});
+
+test("only times still to come, done by 11 PM, and daylight if asked", () => {
+  const today = pickRun(north, day(), { pace:540, now:14.1 });
+  assert.equal(today.runs[0].start, 14.25);
+  assert.ok(today.runs.at(-1).end <= 23);
+  assert.equal(pickRun(north, day(), { pace:540, now:22.9 }).best, null);
+  const lit = pickRun(north, day(), { pace:540, sunTimes:{ sunrise:7.3, sunset:16.6 }, daylightOnly:true });
+  assert.ok(lit.runs[0].start >= 7.3 && lit.runs.at(-1).end <= 16.6);
+  assert.equal(pickRun([north[0], north[0]], day(), { pace:540 }).best, null);
+});
+
+test("the sun is where it should be", () => {
+  const noon = sunAt(new Date("2026-12-31T17:00:00Z"), 40.78, -73.98), june = sunAt(new Date("2026-06-21T17:00:00Z"), 40.78, -73.98);
+  assert.ok(Math.abs(noon.height - 26.2) < 0.5 && Math.abs(noon.from - 180) < 2);
+  assert.ok(Math.abs(june.height - 72.7) < 0.7);
+  const dawn = sunAt(new Date("2026-12-31T12:20:00Z"), 40.78, -73.98); // sunrise in New York is 7:20 AM
+  assert.ok(Math.abs(dawn.height) < 1.2 && dawn.from > 115 && dawn.from < 125);
+});
+
+test("low sun in your eyes costs a little, unless it's cloudy", () => {
+  const south = [[40.80, -73.98], [40.785, -73.995]]; // southwest, toward the winter sunset
+  const run = cloud => pickRun(south, day(() => ({ cloud, w:3, gust:3 })), { pace:540 }).runs.find(r => r.start === 15.75);
+  assert.ok(run(0).glare > 0.5 && run(100).glare === 0 && run(0).raw < run(100).raw);
+});
+
+test("a dangerous hour caps the score, and missing wind direction doesn't break it", () => {
+  assert.ok(pickRun(north, day(() => ({ storm:true })), { pace:540 }).best.score <= 20);
+  const { best } = pickRun(north, day(() => ({ wd:null })), { pace:540 });
+  assert.ok(Number.isFinite(best.raw) && best.wd === null);
+});
+
+test("reading and tidying paths", () => {
+  assert.deepEqual(decode("_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI").map(p => p.map(v => +v.toFixed(3))), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+  const line = Array.from({ length:200 }, (_, i) => [40.78 + i * 0.0001, -73.98]);
+  const few = thin(line, 0.1); assert.ok(few.length < 20); assert.deepEqual(few.at(-1), line.at(-1)); assert.deepEqual(few[0], line[0]);
+  const spur = [[40.78, -73.98], [40.781, -73.98], [40.781, -73.979], [40.781, -73.98], [40.783, -73.98]];
+  assert.equal(withoutSpurs(spur).length, 3);
+});

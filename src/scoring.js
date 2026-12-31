@@ -79,7 +79,7 @@ export function scoreConditions(h) {
 }
 
 // ─── Conditions between two hourly forecasts ───────────────────────────────────
-const NUMERIC = ["t","feels","p","rainRate","w","gust","dew","h","u","aqi"];
+const NUMERIC = ["t","feels","p","rainRate","w","gust","dew","h","u","aqi","cloud"];
 
 function averageDirection(items) { // compass degrees wrap around, so 350° and 10° average to 0°, not 180°
   let x = 0, y = 0;
@@ -92,7 +92,7 @@ function averageDirection(items) { // compass degrees wrap around, so 350° and 
   return Math.round(Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
 
-function conditionsAt(byHour, time) {
+export function conditionsAt(byHour, time) {
   const h1 = Math.floor(time), f = time - h1, a = byHour.get(h1);
   if (f === 0) return a || null;
   const b = byHour.get(h1 + 1);

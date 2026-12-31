@@ -34,7 +34,7 @@ export function hoursFromTomorrowIo(data, air = new Map(), tz) {
     return {
       date, hr:hourAt(date, tz), t:num(v.temperature), feels:feelsLike(v.temperature, v.windSpeed, v.temperatureApparent),
       dew:num(v.dewPoint), h:num(v.humidity), p, rainRate:rates.length ? rates.reduce((a, b) => a + b, 0) : null,
-      w:num(v.windSpeed), gust:num(v.windGust), wd:num(v.windDirection), u:num(v.uvIndex), aqi:air.get(hourKey(date)) ?? null,
+      w:num(v.windSpeed), gust:num(v.windGust), wd:num(v.windDirection), u:num(v.uvIndex), cloud:num(v.cloudCover), aqi:air.get(hourKey(date)) ?? null,
       snow:family === 5 || v.snowIntensity > 0,
       ice:family === 6 || family === 7 || (icy && p >= 20),
       storm:family === 8,
@@ -55,7 +55,7 @@ export function hoursFromOpenMeteo(data, air = new Map(), tz = data?.timezone) {
       date, hr:hourAt(date, tz), t:num(H.temperature_2m[i]), feels:feelsLike(H.temperature_2m[i], H.wind_speed_10m?.[i], H.apparent_temperature?.[i]),
       dew:num(H.dew_point_2m?.[i]), h:num(H.relative_humidity_2m?.[i]), p:num(H.precipitation_probability?.[next]),
       rainRate:num(H.precipitation?.[next]), w:num(H.wind_speed_10m?.[i]), gust:num(H.wind_gusts_10m?.[next]),
-      wd:num(H.wind_direction_10m?.[i]), u:num(H.uv_index?.[next]), aqi:air.get(hourKey(date)) ?? null,
+      wd:num(H.wind_direction_10m?.[i]), u:num(H.uv_index?.[next]), cloud:num(H.cloud_cover?.[i]), aqi:air.get(hourKey(date)) ?? null,
       snow:(code >= 71 && code <= 77) || code === 85 || code === 86,
       ice:[56, 57, 66, 67].includes(code),
       storm:code >= 95 && code <= 99,
@@ -88,7 +88,7 @@ export async function fetchLiveWeather({ lat, lon, tz:savedZone }, apiKey) {
   const airAnswer = getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?${place}&hourly=us_aqi`, 8).then(data => ({ air:airByHour(data), tz:data?.timezone })).catch(() => ({ air:new Map() }));
   let all, source, tz;
   try {
-    const data = await getJson(`https://api.open-meteo.com/v1/forecast?${place}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`, 8);
+    const data = await getJson(`https://api.open-meteo.com/v1/forecast?${place}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index,cloud_cover&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`, 8);
     tz = data?.timezone || savedZone;
     all = filled(hoursFromOpenMeteo(data, (await airAnswer).air, tz)); source = "Open-Meteo";
   } catch (mainError) {

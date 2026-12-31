@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directionWords, heading, isClockwise, isLoop, lengthOf, pickRun, piecesOf, smooth, sunAt, thereAndBack } from "../src/route.js";
+import { directionWords, heading, isClockwise, isLoop, lengthOf, miles, pickRun, piecesOf, smooth, sunAt, thereAndBack } from "../src/route.js";
 import { decode, encode, keyPoints, nameOf, withoutSpurs } from "../src/paths.js";
 import { keepRoute, pathOf, renameRoute } from "../src/saved.js";
 import { popularNear } from "../src/popular.js";
+import { CITIES } from "../src/cities.js";
 import { doubled, placesIn } from "../src/nearby.js";
 
 const nice = { t:55, feels:55, dew:40, h:50, p:0, rainRate:0, w:14, gust:18, wd:0, u:1, aqi:30, cloud:100 };
@@ -130,3 +131,17 @@ test("a nearby track is 2 miles of laps, counterclockwise", () => {
   assert.deepEqual(tracks.map(t => t.name), ["Track at Hill School"]); assert.ok(Math.abs(lengthOf(tracks[0].path) - 1.988) < 0.01 && !isClockwise(tracks[0].path) && isLoop(tracks[0].path));
 });
 test("going round again counts as doubled", () => { assert.ok(doubled([[40, -76], [40, -75.99], [40, -76]]) > 0.4); assert.equal(doubled([[40, -76], [40, -75.99], [40.01, -75.99]]), 0); });
+test("every hand-picked route makes sense", () => {
+  const ids = new Set();
+  for (const { name, at, routes } of CITIES) {
+    assert.ok(routes.length >= 2, `${name} has ${routes.length}`);
+    for (const r of routes) {
+      const path = pathOf(r), long = lengthOf(path);
+      assert.ok(!ids.has(r.id), r.id); ids.add(r.id);
+      assert.ok(long > 0.4 && long < 11, `${r.id} is ${long} miles`); assert.ok(miles(path[0], at) < 32, `${r.id} is far from ${name}`);
+      if (/\bloop(,|$)/.test(r.name)) assert.ok(isLoop(path), `${r.id} should end where it starts`);
+    }
+  }
+  assert.equal(popularNear({ lat:32.755, lon:-97.33 }).city, "Fort Worth"); assert.equal(popularNear({ lat:32.80, lon:-96.80 }).city, "Dallas");
+  assert.ok(popularNear({ lat:39.8000, lon:-86.1460 }).close, "beside a long straight trail in Indianapolis");
+});

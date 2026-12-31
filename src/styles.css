@@ -44,9 +44,11 @@ header p span::before { content:""; width:9px; height:9px; border-radius:9px; ba
 header p .there::before { content:none }
 header p .guess::before { background:none; box-shadow:inset 0 0 0 2px var(--volt) }
 .logo { display:inline-flex; align-items:baseline; font:italic 800 27px/1 "Barlow Condensed","Arial Narrow",sans-serif; letter-spacing:.005em; white-space:nowrap; color:#fff }
-.logo em { font-size:46px; line-height:.86; margin:0 7px 0 24px; padding:3px 9px 2px 7px; color:#0f1a3a; background:var(--volt); border-radius:5px; transform:skewX(-12deg); position:relative }
-.logo em::before { content:""; position:absolute; inset:0 auto 0 -14px; width:10px; border-radius:4px 0 0 4px; background:linear-gradient(90deg,var(--volt) 0 2px,#0000 2px 5px,var(--volt) 5px 9px,#0000 9px) }
-.logo em span { display:block; transform:skewX(12deg) }
+.logo em { font-size:1.7em; line-height:.86; margin:0 .15em 0 .52em; padding:0 .208em .11em .13em; color:#0f1a3a; background:var(--volt); border-radius:.11em; transform:skewX(-12deg); position:relative }
+.logo em::before { content:""; position:absolute; inset:0 auto 0 -.3em; width:.22em; border-radius:.09em 0 0 .09em; background:linear-gradient(90deg,var(--volt) 0 20%,#0000 20% 50%,var(--volt) 50% 90%,#0000 90%) }
+/* The letters already lean 7 degrees. temp and ture get 5 more and RUN undoes 7 of its shape's 12, so everything leans 12 */
+.logo em span { display:block; transform:skewX(7deg) }
+.logo i { transform:skewX(-5deg) }
 .gear { width:46px; height:46px; display:grid; place-items:center; border-radius:50%; background:var(--pill); flex:none }
 
 .days { position:relative; display:grid; grid-template-columns:1fr 1fr; margin:14px 16px 0; height:48px; padding:4px; border-radius:12px; background:var(--pill); box-shadow:inset 0 0 0 1px #ffffff2e; color:#fff; font-weight:700; font-size:20px }
@@ -158,7 +160,7 @@ footer { color:#fff; padding:22px 16px 0; text-align:center } footer details { m
 
 /* Opening */
 /* Taller than any screen: an iPhone can start with a screen that's too short, and the page would show below the card */
-.introcard { position:fixed; inset:0 0 auto; height:calc(100vh + 130px); height:calc(100lvh + 130px); z-index:30; display:grid; place-items:start center; overflow:hidden } .introcard .back { position:absolute; inset:0; min-height:0 } .introcard .bend { opacity:.7 } .introcard .big { position:relative; transform-origin:0 0; font-size:min(49px,12.4vw); opacity:0 } .introcard .big em { font-size:1.7em; margin:0 .15em 0 .52em; padding:.065em .2em .043em .15em; border-radius:.11em } .introcard .big em::before { left:-.3em; width:.22em; background:linear-gradient(90deg,var(--volt) 0 20%,#0000 20% 50%,var(--volt) 50% 90%,#0000 90%) } .introcard.on .big { opacity:1 }
+.introcard { position:fixed; inset:0 0 auto; height:calc(100vh + 130px); height:calc(100lvh + 130px); z-index:30; display:grid; place-items:start center; overflow:hidden } .introcard .back { position:absolute; inset:0; min-height:0 } .introcard .bend { opacity:.7 } .introcard .big { position:relative; transform-origin:0 0; font-size:min(49px,12.4vw); opacity:0 } .introcard.on .big { opacity:1 }
 .intro header .logo, .hold main { visibility:hidden } .hold .page { min-height:calc(100vh + 130px); min-height:calc(100lvh + 130px) }
 @media (prefers-reduced-motion:reduce) { *, ::before, ::after { animation-duration:.01s!important; transition:none!important } }
 

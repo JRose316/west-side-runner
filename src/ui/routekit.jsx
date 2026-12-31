@@ -24,8 +24,8 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || "null
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const quality = s => s >= 65 ? "" : s >= 45 ? "fair" : "bad";
 
-/* Draw a route, or tap one. edit: the route to change, or null. onThink(name): an answer is on its way. onPick(route): here's the route */
-export function Picker({ place, edit, onThink, onPick }) {
+/* Draw a route, or tap one. wait: don't start the map yet. edit: the route to change, or null. onThink(name): an answer is on its way. onPick(route): here's the route */
+export function Picker({ wait, place, edit, onThink, onPick }) {
   // Each line drawn: { id, line, pixel, closed, path, name }. path is the best guess at the whole route up to and including this line.
   // A saved or popular route is one line that's already right, marked fixed
   const [strokes, setStrokes] = useState(() => edit ? [{ id:1, line:pathOf(edit), path:pathOf(edit), pixel:0.0022, closed:isLoop(pathOf(edit)), fixed:true, name:edit.name }] : read("wsr_drawing") || []), [begin, setBegin] = useState(null);
@@ -93,7 +93,7 @@ export function Picker({ place, edit, onThink, onPick }) {
     note:nearby ? "Nothing to suggest around here yet. Draw your own on the map." : "Looking for parks, tracks and trails" };
   return <main className="route opening">
     <section className="mapcard">
-      <RouteMap center={place} count={strokes.length} parts={parts} start={path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive}
+      <RouteMap wait={wait} center={place} count={strokes.length} parts={parts} start={path[0]} pen={pen} fit={fit} whole={drawn} onDraw={draw} onStart={!strokes.length && !done ? setBegin : null} onLength={setLive}
         hint={done || live || strokes.length ? "" : begin ? "Drag the yellow dot to draw" : "Tap where your run starts"} />
       <div className="over">
         {total + live > 0 && <p className="long"><b>About {far((back && !loop && live ? lengthOf(drawn) : total) + live)}</b>{live ? "Drawing" : open && !open.fresh ? open.name : loop ? "Loop" : back ? "There and back" : "So far"}</p>}

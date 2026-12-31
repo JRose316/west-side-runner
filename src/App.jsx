@@ -212,8 +212,8 @@ export default function App() {
     <>
       <div className="page"><Track />{page}</div>
       {(pull.distance > 10 || refreshing) && <div className="pull"><i className={refreshing ? "spin" : ""} style={{ transform:refreshing ? undefined : `rotate(${pull.distance * 3}deg)` }} />{refreshing ? "Updating forecast" : pull.distance > 72 ? "Let go to refresh" : "Pull to refresh"}</div>}
-      {sheet && <MapSheet from={sheet.from} onClose={() => setSheet(null)}>
-        {kit ? <kit.Picker place={location || DEFAULT_LOC} edit={route} onThink={setThinking} onPick={pickRoute} />
+      {sheet && <MapSheet from={sheet.from} onClose={() => setSheet(null)}>{moving =>
+        kit ? <kit.Picker wait={moving} place={location || DEFAULT_LOC} edit={route} onThink={setThinking} onPick={pickRoute} />
           : <section className="card message">{kitFailed ? <><h2>The map didn't load</h2><p>Check your connection, then open the page again.</p><button className="main" onClick={() => window.location.reload()}>Open the page again</button></> : <p>Opening the map</p>}</section>}</MapSheet>}
       {thinking !== null && kit && <kit.Thinking scene={sceneFor(location || DEFAULT_LOC)} name={thinking || (route ? route.name : "Your route")} ready={!!route && !sheet && !!(routeWeather || routeProblem)} onDone={() => setThinking(null)} />}
       {showInstall && !intro && !sheet && <Install onDismiss={() => { setShowInstall(false); write(sessionStorage, "pwa_dismissed", 1); }} />}

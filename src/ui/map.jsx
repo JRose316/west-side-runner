@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibre from "maplibre-gl"; // version 5: version 6 splits off a helper file that our build tool breaks
 import "maplibre-gl/dist/maplibre-gl.css";
 import { miles } from "../route.js";
+import { pathsBy } from "../paths.js";
 import { Icon } from "./icons.jsx";
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty"; // free map pictures made from OpenStreetMap
@@ -22,14 +23,15 @@ const EDGE = 44, CLOSE = 30; // pixels: how near the edge the map starts to slid
    parts: [{ path, feel }] to show, start: where the run begins, pen: where the yellow dot is, or null to hide it
    onDraw(points, { closed, pixel }): a finished line, onStart(point): a tap to begin somewhere else, onLength(miles): while drawing
    fit: { path } to bring into view, or { home:true } to go back to where you are, count: how many lines are drawn, hint: what to do next */
-export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, onDraw, onStart, onLength }) {
+export function RouteMap({ wait, center, count, parts, start, pen, fit, whole, hint, onDraw, onStart, onLength }) {
   const box = useRef(null), map = useRef(null), dot = useRef(null), handle = useRef(null), latest = useRef({}), busy = useRef(false), had = useRef(count);
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [lost, setLost] = useState(false);
   latest.current = { start, pen, onDraw, onStart, onLength };
 
   useEffect(() => {
+    if (wait) return;
     let m;
-    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true, customAttribution:"Paths by Valhalla and FOSSGIS" }, pitchWithRotate:false, dragRotate:false, maxPitch:0 }); }
+    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true, customAttribution:`Paths by ${pathsBy()[0]}` }, pitchWithRotate:false, dragRotate:false, maxPitch:0 }); }
     catch (err) { console.warn(err); setFailed(true); return; }
     map.current = m;
     m.touchZoomRotate.disableRotation();
@@ -104,7 +106,7 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, o
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel", "mousedown", "click", "dblclick"]) el.addEventListener(type, e => { e.stopPropagation(); if (type === "touchstart" || type === "touchmove") e.preventDefault(); }, { passive:false });
     el.addEventListener("pointerdown", down); addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", stop); box.current.addEventListener("pointerdown", second);
     return () => { cancelAnimationFrame(frame); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", stop); m.remove(); map.current = null; };
-  }, []);
+  }, [wait]);
 
   useEffect(() => { if (ready) map.current.getSource("route").setData(lines(parts)); }, [parts, ready]);
   useEffect(() => {

@@ -1,3 +1,5 @@
+import { degrees, getOutfit } from "../run.js";
+
 /* The clothes, drawn flat like a runner lays them out the night before. a: main color, b: trim */
 const A = "var(--kit)", B = "var(--trim)", LINE = { stroke:"var(--kitline)", strokeWidth:2, strokeLinejoin:"round" };
 const body = "M34 8 12 18 2 44l17 7 5-12v47h52V39l5 12 17-7-10-26L66 8c-3 9-29 9-32 0Z", longBody = "M34 8 16 16 3 74l15 5 9-34v41h46V45l9 34 15-5-13-58L66 8c-3 9-29 9-32 0Z";
@@ -27,3 +29,14 @@ function pick({ slot, item }) {
   return item.includes("jacket") ? "jacket" : item.startsWith("Half") ? "half" : item.startsWith("Long") ? "long" : item.startsWith("Singlet") ? "singlet" : "tee";
 }
 export const Clothes = ({ layer }) => <svg viewBox="0 0 100 92" aria-hidden="true">{DRAW[pick(layer)]}</svg>;
+
+/* What to wear, for the best time */
+export function Wear({ best, unit }) {
+  const outfit = getOutfit(best);
+  return (
+    <section className="card wear"><h2>What to wear</h2>
+      <ul className="kit">{outfit.layers.map(l => <li key={l.slot}><Clothes layer={l} /><p><b>{l.item.replace(" + ", " and ")}</b>{l.note[0].toUpperCase() + l.note.slice(1).replace(" + ", " and ")}</p></li>)}</ul>
+      <p className="tip">Feels like {degrees(best.feels, unit)}. {outfit.feelPhrase.replace("&", "and")}. Dress for {unit === "C" ? "8 to 11°" : "15 to 20°"} warmer, because you'll heat up.</p>
+    </section>
+  );
+}

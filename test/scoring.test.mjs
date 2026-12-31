@@ -18,7 +18,7 @@ test("one bad factor drags the whole score down", () => {
   assert.ok(score({ p:90, rainRate:0.01 }) >= 45 && score({ p:90, rainRate:0.01 }) < 65, "drizzle is fair, not good");
   assert.ok(score({ w:25, gust:38 }) < 45, "very windy is a skip");
   assert.ok(score({ feels:20 }) < 45, "20F is a skip");
-  assert.ok(score({ feels:40 }) >= 70 && score({ feels:40 }) <= 72, "a calm, dry 40F tops out just over 70");
+  assert.ok(score({ feels:40 }) === 70, "a calm, dry 40F tops out at 70");
   assert.ok(score({ feels:30 }) >= 45 && score({ feels:30 }) < 65, "a calm, dry 30F is fair at best");
   assert.ok(score({ feels:feelsLike(40, 14), w:14, gust:24 }) < 60, "40F with a 14 mph wind still scores low");
   assert.ok(score({ feels:40, p:100, rainRate:0.15 }) < 45, "a wet 40F is still a skip");

@@ -78,6 +78,7 @@ export default function RoutePage() {
   const store = list => { setSaved(list); writeRoutes(list); };
   const keep = (id, name = newest.name || open?.name || (loop ? "My loop" : "My route")) => { const { route, list } = keepRoute(mine, { path:drawn, back:back && !loop, name, id }); store(list); setOpen({ ...route, fresh:true }); };
   const openRoute = r => {
+    if (newest?.path && !open) store(keepRoute(mine, { path:drawn, back:back && !loop, name:newest.name || (loop ? "My loop" : "My route") }).list); // don't lose a drawing that isn't finished
     const path = pathOf(r);
     setStrokes([{ id:Date.now() + Math.random(), line:path, path, pixel:0.0022, closed:isLoop(path), fixed:true, name:r.name }]);
     setBegin(null); setBack(!!r.back); setOpen(r); setDone(true); setFit({ path }); setShows(n => n + 1);
@@ -115,7 +116,7 @@ export default function RoutePage() {
     return back && !pick.loop ? list.filter((_, i) => list.slice(0, i + 1).reduce((n, p) => n + lengthOf(p.path), 0) <= total / 2 + 0.03) : list; // out and back is one line: show the way out
   }, [best, path, back]);
 
-  const popular = popularNear(place);
+  const popular = popularNear(place), long = r => `About ${far(r.miles || lengthOf(pathOf(r)))}`;
   const go = p => { setPlace(p); write("wsr_loc", p); };
   if (!place) return <div className="page"><Track /><Welcome onPlace={go} onSkip={() => setPlace(NYC)} onGrant={async (lat, lon) => go({ lat, lon, ...(await getLocationName(lat, lon)) })} /></div>;
 
@@ -123,7 +124,7 @@ export default function RoutePage() {
   const words = best && directionWords(best, loop), gain = pick?.other ? best.score - pick.other.score : 0;
   return (
     <div className="page"><Track />
-      <main className="route">
+      <main className={"route" + (done ? "" : " opening")}>
         <header><div><Logo /><p>{place.name}<span>Route trial</span></p></div></header>
 
         <section className={"mapcard" + (done ? " done" : "")}>
@@ -140,15 +141,11 @@ export default function RoutePage() {
           </div>
         </section>
         {best && best.w >= 5 && best.wd !== null && <p className="key"><span className="into">Into the wind</span><span className="side">From the side</span><span className="behind">Behind you</span></p>}
-        {!done && total > 0 && !loop && <div className="card row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => { changed(); setBack(!back); }}><i /></button></div>}
-
-        {!done && !strokes.length && <PickRoute saved={mine} popular={popular} long={r => `About ${far(r.miles || lengthOf(pathOf(r)))}`} onOpen={openRoute} />}
-        {!done ? <section className="card how">{total === 0 && <h2>How it works</h2>}
-            <p><b>Start</b>Tap the map where your run starts. It can be anywhere. Wrong spot? Tap another one, or tap Clear once you've drawn.</p>
-            <p><b>Draw</b>Drag the yellow dot roughly where you'll run. A wobbly line is fine: it moves to the streets and paths you most likely mean. Lift your finger any time, then drag the dot again to keep going.</p>
-            <p><b>Move the map</b>Drag anywhere else. Pinch, or tap the plus and minus, to zoom.</p>
-            <p><b>Finish</b>Tap Find my best time when the route looks right. You'll get the best time for today and tomorrow, and the route is saved on this phone.</p>
-          </section> : <div ref={results} className="results">
+        {!done && <>
+          {total > 0 && !loop ? <div className="tip row"><span>Run back the same way</span><button type="button" role="switch" aria-checked={back} aria-label="Run back the same way" className="switch" onClick={() => { changed(); setBack(!back); }}><i /></button></div>
+            : <p className="tip">Tap a start, drag the dot, move the map, then finish</p>}
+          <PickRoute saved={mine} popular={popular} long={long} onOpen={openRoute} openId={open?.id} /></>}
+        {done && <div ref={results} className="results">
           <div className="days" data-at={view}>{[["today", "Today"], ["tomorrow", "Tomorrow"]].map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}{picks[id] && <small>{picks[id].best ? `${clockText(picks[id].best.start)}, score ${picks[id].best.score}` : "No time left"}</small>}</button>)}</div>
           {problem ? <section className="card message"><h2>No forecast yet</h2><p>{problem}</p><button className="main" onClick={() => setTries(n => n + 1)}>Try again</button></section>
             : !weather || !settled ? <section className="card"><p>{waiting ? "Working out your route" : "Checking the weather along your route"}</p></section>
@@ -182,11 +179,11 @@ export default function RoutePage() {
                 <Wheel label="Seconds" options={SECONDS} value={second} onChange={s => setPace(p => Math.floor(p / 60) * 60 + s)} />
                 <span>Minutes</span><i /><span>Seconds</span></div></section>
             </>}
-          <PickRoute saved={mine.filter(r => r.id !== open?.id)} popular={popular && { ...popular, routes:popular.routes.filter(r => r.id !== open?.id) }} long={r => `About ${far(r.miles || lengthOf(pathOf(r)))}`} onOpen={openRoute} />
+          <PickRoute saved={mine} popular={popular} long={long} openId={open?.id} onOpen={openRoute} />
         </div>}
-        <footer><p>The route is a best guess from your drawing, so the distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
+        {done && <footer><p>The route is a best guess from your drawing, so the distance is an estimate. The wind forecast covers the whole area, so it doesn't know about buildings that block it or streets in the shade.</p>
           {weather && <p>Weather by {weather.source === "Tomorrow.io" ? <a href="https://www.tomorrow.io/">Tomorrow.io</a> : <a href="https://open-meteo.com/">Open-Meteo.com</a>}</p>}
-          <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href="https://valhalla.openstreetmap.de/">Valhalla and FOSSGIS</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>
+          <p>Map by <a href="https://openfreemap.org/">OpenFreeMap</a>, paths by <a href="https://valhalla.openstreetmap.de/">Valhalla and FOSSGIS</a>, both from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p></footer>}
       </main>
     </div>
   );

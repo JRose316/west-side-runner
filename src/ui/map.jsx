@@ -29,7 +29,7 @@ export function RouteMap({ center, count, parts, start, pen, fit, whole, hint, o
 
   useEffect(() => {
     let m;
-    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true }, pitchWithRotate:false, dragRotate:false, maxPitch:0 }); }
+    try { m = new maplibre.Map({ container:box.current, style:STYLE, center:[center.lon, center.lat], zoom:14, attributionControl:{ compact:true, customAttribution:"Paths by Valhalla and FOSSGIS" }, pitchWithRotate:false, dragRotate:false, maxPitch:0 }); }
     catch (err) { console.warn(err); setFailed(true); return; }
     map.current = m;
     m.touchZoomRotate.disableRotation();

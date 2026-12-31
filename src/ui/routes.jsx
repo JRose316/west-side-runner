@@ -10,17 +10,12 @@ function Shape({ route }) {
   return <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d={"M" + path.map((_, i) => at(i)).join("L")} /><circle cx={at(0).split(" ")[0]} cy={at(0).split(" ")[1]} r="3.500" /></svg>;
 }
 
-const Row = ({ route, long, onOpen }) => <li><button onClick={() => onOpen(route)}><Shape route={route} /><span><b>{route.name}</b><small>{long(route)}{route.back ? ", there and back" : ""}</small></span></button></li>;
-
-/* Routes to tap instead of drawing one */
-export function PickRoute({ saved, popular, long, onOpen }) {
-  const [all, setAll] = useState(false), shown = all ? saved : saved.slice(0, 4);
-  if (!saved.length && !popular) return null;
-  return <section className="card pickroute">
-    {saved.length > 0 && <><h2>Your routes</h2><ul>{shown.map(r => <Row key={r.id} route={r} long={long} onOpen={onOpen} />)}</ul>
-      {saved.length > shown.length && <button className="tool" onClick={() => setAll(true)}>Show all {saved.length}</button>}</>}
-    {popular && <><h2>Popular in {popular.city}</h2><ul>{popular.routes.map(r => <Row key={r.id} route={r} long={long} onOpen={onOpen} />)}</ul></>}
-  </section>;
+/* Routes to tap instead of drawing one. Each list is one row that slides sideways, so it stays the same height however long it gets */
+export function PickRoute({ saved, popular, long, onOpen, openId }) {
+  const lists = [["Your routes", saved], popular && [`Popular in ${popular.city}`, popular.routes]].filter(l => l?.[1].length);
+  if (!lists.length) return null;
+  return <section className="pickroute">{lists.map(([title, routes]) => <div key={title}><h2>{title}</h2>
+    <ul>{routes.map(r => <li key={r.id}><button aria-pressed={r.id === openId} onClick={() => onOpen(r)}><Shape route={r} /><span><b>{r.name}</b><small>{long(r)}{r.back ? ", there and back" : ""}</small></span></button></li>)}</ul></div>)}</section>;
 }
 
 /* The route on show, once it's saved: change its name, or remove it */
